@@ -692,48 +692,48 @@ export default function Dashboard() {
                     </div>
                 </header>
             )}
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+            <div className={`max-w-5xl mx-auto ${isApp ? "px-3 py-4 space-y-5" : "px-4 sm:px-6 lg:px-8 py-8 space-y-8"}`}>
 
-                <div className={showTab("home") ? "space-y-8" : "hidden"}>
-                <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-indigo-600 via-purple-600 to-violet-600 p-8 text-white shadow-xl shadow-indigo-200">
-                    <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                        <div className="space-y-4">
+                <div className={showTab("home") ? (isApp ? "space-y-5" : "space-y-8") : "hidden"}>
+                <div className={`relative overflow-hidden bg-gradient-to-br from-indigo-600 via-purple-600 to-violet-600 text-white shadow-xl shadow-indigo-200 ${isApp ? "rounded-2xl p-5" : "rounded-3xl p-8"}`}>
+                    <div className={`relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center ${isApp ? "gap-4" : "gap-6"}`}>
+                        <div className={isApp ? "space-y-3 w-full" : "space-y-4"}>
                             <div>
-                                <p className="text-indigo-100 font-medium mb-1">
+                                <p className={`text-indigo-100 font-medium mb-1 ${isApp ? "text-sm" : ""}`}>
                                     Saldo Bulan {new Date(selectedMonth).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })}
                                 </p>
-                                <h2 className="text-4xl md:text-5xl font-bold tracking-tight">
+                                <h2 className={`font-bold tracking-tight break-words ${isApp ? "text-3xl" : "text-4xl md:text-5xl"}`}>
                                     Rp {formatRupiah(balance)}
                                 </h2>
                             </div>
 
                             {/* Overall Balance Indicator */}
-                            <div className="flex flex-wrap gap-2">
+                            <div className={`flex flex-wrap ${isApp ? "gap-1.5" : "gap-2"}`}>
                                 <div className="flex items-center gap-2 text-sm bg-white/10 w-fit px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20">
                                     <span className="text-indigo-100">Budget Bulan Ini:</span>
                                     <span className="font-bold">{remainingPercentage}%</span>
                                 </div>
-                                <div className="flex items-center gap-2 text-sm bg-indigo-500/30 w-fit px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20">
+                                <div className={`flex items-center gap-2 text-sm bg-indigo-500/30 w-fit px-3 py-1.5 rounded-full backdrop-blur-sm border border-white/20 ${isApp ? "max-w-full" : ""}`}>
                                     <span className="text-indigo-100 italic">Total Saldo:</span>
                                     <span className="font-bold">Rp {formatRupiah(totalBalanceAllTime)}</span>
                                 </div>
                             </div>
                         </div>
 
-                        <div className="flex gap-4">
-                            <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/10 min-w-[140px]">
+                        <div className={`grid grid-cols-2 w-full md:w-auto ${isApp ? "gap-2" : "gap-4"}`}>
+                            <div className={`bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 ${isApp ? "p-3 min-w-0" : "p-4 min-w-[140px]"}`}>
                                 <div className="flex items-center gap-2 mb-2 text-indigo-100">
                                     <ArrowUpCircle className="w-4 h-4 text-emerald-300" />
                                     <span className="text-sm">Pemasukan</span>
                                 </div>
-                                <p className="text-xl font-semibold">Rp {formatRupiah(income)}</p>
+                                <p className={`font-semibold break-words ${isApp ? "text-sm" : "text-xl"}`}>Rp {formatRupiah(income)}</p>
                             </div>
-                            <div className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/10 min-w-[140px]">
+                            <div className={`bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 ${isApp ? "p-3 min-w-0" : "p-4 min-w-[140px]"}`}>
                                 <div className="flex items-center gap-2 mb-2 text-indigo-100">
                                     <ArrowDownCircle className="w-4 h-4 text-rose-300" />
                                     <span className="text-sm">Pengeluaran</span>
                                 </div>
-                                <p className="text-xl font-semibold">Rp {formatRupiah(expense)}</p>
+                                <p className={`font-semibold break-words ${isApp ? "text-sm" : "text-xl"}`}>Rp {formatRupiah(expense)}</p>
                             </div>
                         </div>
                     </div>
@@ -746,21 +746,21 @@ export default function Dashboard() {
                 {/* Account Balances Scrollable Section */}
                 {allAccounts.some(acc => (accountBalances[acc] || 0) !== 0) && (
                     <div>
-                        <h3 className="text-lg font-semibold text-gray-800 mb-4 px-1">Saldo per Akun</h3>
-                        <div className="flex gap-4 overflow-x-auto pb-4 snap-x">
+                        <h3 className={`font-semibold text-gray-800 mb-3 px-1 ${isApp ? "text-base" : "text-lg mb-4"}`}>Saldo per Akun</h3>
+                        <div className={isApp ? "grid grid-cols-2 gap-2" : "flex gap-4 overflow-x-auto pb-4 snap-x"}>
                             {allAccounts
                                 .filter(acc => (accountBalances[acc] || 0) !== 0)
                                 .map((acc, idx) => {
                                     const balance = accountBalances[acc] || 0;
                                     return (
-                                        <div key={idx} className="min-w-[160px] bg-white p-4 rounded-2xl border border-gray-100 shadow-sm snap-start flex-shrink-0">
-                                            <div className="flex items-center gap-2 mb-2">
-                                                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${getAccountColor(acc)}`}>
+                                        <div key={idx} className={`bg-white rounded-2xl border border-gray-100 shadow-sm ${isApp ? "min-w-0 p-3" : "min-w-[160px] p-4 snap-start flex-shrink-0"}`}>
+                                            <div className={`flex items-center ${isApp ? "gap-1.5 mb-1.5" : "gap-2 mb-2"}`}>
+                                                <div className={`rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${isApp ? "w-7 h-7" : "w-8 h-8"} ${getAccountColor(acc)}`}>
                                                     {acc.substring(0, 1)}
                                                 </div>
                                                 <span className="text-sm font-medium text-gray-600 truncate">{acc}</span>
                                             </div>
-                                            <p className={`text-lg font-bold ${balance >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>
+                                            <p className={`font-bold break-words ${isApp ? "text-sm" : "text-lg"} ${balance >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>
                                                 Rp {formatRupiah(balance)}
                                             </p>
                                         </div>
@@ -771,7 +771,7 @@ export default function Dashboard() {
                 )}
 
                 {/* Charts Section */}
-                <FinancialChart transactions={filteredByMonth} month={selectedMonth} />
+                <FinancialChart transactions={filteredByMonth} month={selectedMonth} compact={isApp} />
                 </div>
 
                 <div className={showTab("invest") ? "" : "hidden"}>
@@ -870,14 +870,17 @@ export default function Dashboard() {
 
                 </div>
                 {/* Profile tab */}
-                <div className={`max-w-xl w-full mx-auto space-y-4 ${isApp && tab === "profile" ? "" : "hidden"}`}>
-                    <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex items-center gap-4">
-                        <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: "w-14 h-14" } }} />
-                        <div className="min-w-0">
-                            <p className="font-semibold text-gray-900 truncate">{user?.fullName || user?.username || "Pengguna"}</p>
-                            <p className="text-sm text-gray-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
-                            <p className="text-xs text-indigo-500 mt-0.5">Ketuk avatar untuk kelola akun / keluar</p>
+                <div className={`max-w-xl w-full mx-auto space-y-3 ${isApp && tab === "profile" ? "" : "hidden"}`}>
+                    <div className="overflow-hidden bg-white rounded-2xl border border-gray-100 shadow-sm">
+                        <div className="h-16 bg-gradient-to-r from-indigo-600 via-purple-600 to-violet-600" />
+                        <div className="p-4 -mt-7 flex items-end gap-3">
+                            <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: "w-14 h-14 border-4 border-white" } }} />
+                            <div className="min-w-0 pb-1">
+                                <p className="font-semibold text-gray-900 truncate">{user?.fullName || user?.username || "Pengguna"}</p>
+                                <p className="text-xs text-gray-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                            </div>
                         </div>
+                        <p className="px-4 pb-4 text-xs text-indigo-600">Ketuk avatar untuk kelola akun atau keluar.</p>
                     </div>
                     <button onClick={() => setShowTelegramModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
                         <span className="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center"><Send className="w-5 h-5 text-sky-500" /></span>
@@ -1181,14 +1184,14 @@ export default function Dashboard() {
                     </div>
 
                     {/* Right Column: List & History */}
-                    <div className={isApp ? `space-y-6 ${tab === "history" ? "" : "hidden"}` : "lg:col-span-2 space-y-6"}>
-                        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 min-h-[500px]">
-                            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-8">
+                    <div className={isApp ? `space-y-4 ${tab === "history" ? "" : "hidden"}` : "lg:col-span-2 space-y-6"}>
+                        <div className={`bg-white rounded-2xl shadow-sm border border-gray-100 ${isApp ? "p-3 min-h-0" : "p-6 min-h-[500px]"}`}>
+                            <div className={`flex flex-col lg:flex-row lg:items-center justify-between ${isApp ? "gap-3 mb-4" : "gap-4 mb-8"}`}>
                                 <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2 shrink-0">
                                     <History className="w-5 h-5 text-indigo-600" />
                                     Riwayat Transaksi
                                 </h3>
-                                <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-start lg:justify-end">
+                                <div className={`flex items-center gap-2 w-full lg:w-auto justify-start lg:justify-end ${isApp ? "overflow-x-auto flex-nowrap pb-2 -mx-1 px-1" : "flex-wrap"}`}>
                                     {/* Account Filter Dropdown (Searchable) */}
                                     <div className="relative shrink-0">
                                         <button
@@ -1373,7 +1376,7 @@ export default function Dashboard() {
                                 </div>
                             </div>
 
-                            <div className="space-y-4">
+                            <div className={isApp ? "space-y-2" : "space-y-4"}>
                                 {visibleTransactions.length === 0 ? (
                                     <div className="flex flex-col items-center justify-center py-12 text-center">
                                         <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center mb-4">
@@ -1385,22 +1388,22 @@ export default function Dashboard() {
                                     visibleTransactions.map((transaction) => (
                                         <div
                                             key={transaction.id}
-                                            className="group flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 rounded-xl hover:bg-gray-50 border border-transparent hover:border-gray-100 transition-all duration-200 gap-4"
+                                            className={`group flex flex-col sm:flex-row items-start sm:items-center justify-between rounded-xl border border-gray-100 hover:bg-gray-50 hover:border-gray-100 transition-all duration-200 ${isApp ? "p-3 gap-3" : "p-4 border-transparent gap-4"}`}
                                         >
-                                            <div className="flex items-center gap-4 flex-1">
-                                                <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${transaction.type === "income" ? "bg-emerald-100/50 text-emerald-600" : "bg-rose-100/50 text-rose-600"
+                                            <div className={`flex items-center flex-1 min-w-0 ${isApp ? "gap-2.5" : "gap-4"}`}>
+                                                <div className={`rounded-full flex items-center justify-center shrink-0 ${isApp ? "w-10 h-10" : "w-12 h-12"} ${transaction.type === "income" ? "bg-emerald-100/50 text-emerald-600" : "bg-rose-100/50 text-rose-600"
                                                     }`}>
                                                     {transaction.type === "income" ? (
-                                                        <TrendingUp className="w-6 h-6" />
+                                                        <TrendingUp className={isApp ? "w-5 h-5" : "w-6 h-6"} />
                                                     ) : (
-                                                        <TrendingDown className="w-6 h-6" />
+                                                        <TrendingDown className={isApp ? "w-5 h-5" : "w-6 h-6"} />
                                                     )}
                                                 </div>
-                                                <div>
+                                                <div className="min-w-0">
                                                     <p className="font-semibold text-gray-900 group-hover:text-indigo-600 transition-colors">
                                                         {transaction.description}
                                                     </p>
-                                                    <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500 mt-1">
                                                         <Calendar className="w-3 h-3" />
                                                         {transaction.date ? new Date(transaction.date).toLocaleDateString("id-ID", {
                                                             day: "numeric", month: "long", year: "numeric"
@@ -1429,18 +1432,20 @@ export default function Dashboard() {
                                                 </p>
 
                                                 {/* Action Buttons */}
-                                                <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                <div className="flex gap-1.5 shrink-0">
                                                     <button
                                                         onClick={() => handleEdit(transaction)}
-                                                        className="p-2 text-indigo-500 hover:bg-indigo-50 rounded-lg transition-colors"
+                                                className="p-2.5 text-indigo-500 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
                                                         title="Edit"
+                                                aria-label={`Edit ${transaction.description}`}
                                                     >
                                                         <Pencil className="w-4 h-4" />
                                                     </button>
                                                     <button
                                                         onClick={() => deleteTransaction(transaction.id)}
-                                                        className="p-2 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                                                className="p-2.5 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-lg transition-colors"
                                                         title="Hapus"
+                                                aria-label={`Hapus ${transaction.description}`}
                                                     >
                                                         <Trash2 className="w-4 h-4" />
                                                     </button>

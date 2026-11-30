@@ -27,6 +27,7 @@ interface Transaction {
 interface FinancialChartProps {
     transactions: Transaction[];
     month: string; // YYYY-MM
+    compact?: boolean;
 }
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -49,7 +50,7 @@ const CATEGORY_ICONS: Record<string, string> = {
     "Lainnya": "🏷️"
 };
 
-export default function FinancialChart({ transactions, month }: FinancialChartProps) {
+export default function FinancialChart({ transactions, month, compact = false }: FinancialChartProps) {
     // 1. Prepare Data for Area Chart (Daily Activity)
     // ... (rest of dailyData calculation remains same)
     const daysInMonth = new Date(
@@ -167,14 +168,14 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
     }
 
     return (
-        <div className="space-y-8 mb-8">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        <div className={`${compact ? "space-y-4 mb-5" : "space-y-8 mb-8"}`}>
+            <div className={`grid grid-cols-1 lg:grid-cols-2 ${compact ? "gap-4" : "gap-8"}`}>
                 {/* Area Chart: Tren Keuangan */}
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-6 font-primary">Tren Keuangan Bulan Ini</h3>
-                    <div className="h-[300px] w-full">
+                <div className={`bg-white rounded-2xl shadow-sm border border-gray-100 ${compact ? "p-4" : "p-6"}`}>
+                    <h3 className={`font-semibold text-gray-800 font-primary ${compact ? "text-base mb-3" : "text-lg mb-6"}`}>Tren Keuangan Bulan Ini</h3>
+                    <div className={`w-full ${compact ? "h-[210px]" : "h-[300px]"}`}>
                         <ResponsiveContainer width="100%" height="100%">
-                            <AreaChart data={dailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                            <AreaChart data={dailyData} margin={{ top: 8, right: 4, left: compact ? -28 : -20, bottom: 0 }}>
                                 <defs>
                                     <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
                                         <stop offset="5%" stopColor="#10b981" stopOpacity={0.1} />
@@ -190,13 +191,13 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
                                     dataKey="name"
                                     axisLine={false}
                                     tickLine={false}
-                                    tick={{ fill: '#9ca3af', fontSize: 12 }}
+                                    tick={{ fill: '#9ca3af', fontSize: compact ? 10 : 12 }}
                                     dy={10}
                                 />
                                 <YAxis
                                     axisLine={false}
                                     tickLine={false}
-                                    tick={{ fill: '#9ca3af', fontSize: 12 }}
+                                    tick={{ fill: '#9ca3af', fontSize: compact ? 10 : 12 }}
                                     tickFormatter={(value) => `${value / 1000}k`}
                                 />
                                 <Tooltip
@@ -225,9 +226,9 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
                 </div>
 
                 {/* Pie Chart: Perbandingan */}
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                    <h3 className="text-lg font-semibold text-gray-800 mb-6 font-primary">Pemasukan vs Pengeluaran</h3>
-                    <div className="h-[300px] w-full flex items-center justify-center">
+                <div className={`bg-white rounded-2xl shadow-sm border border-gray-100 ${compact ? "p-4" : "p-6"}`}>
+                    <h3 className={`font-semibold text-gray-800 font-primary ${compact ? "text-base mb-3" : "text-lg mb-6"}`}>Pemasukan vs Pengeluaran</h3>
+                    <div className={`w-full flex items-center justify-center ${compact ? "h-[210px]" : "h-[300px]"}`}>
                         {totalIncome === 0 && totalExpense === 0 ? (
                             <p className="text-gray-400 text-sm">Belum ada data visual</p>
                         ) : (
@@ -237,12 +238,12 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
                                         data={pieData}
                                         cx="50%"
                                         cy="50%"
-                                        innerRadius={80}
-                                        outerRadius={100}
+                                        innerRadius={compact ? 48 : 80}
+                                        outerRadius={compact ? 68 : 100}
                                         paddingAngle={5}
                                         dataKey="value"
                                         stroke="none"
-                                        label={({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
+                                        label={compact ? false : ({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
                                     >
                                         {pieData.map((entry, index) => (
                                             <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
@@ -261,20 +262,20 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
             </div>
 
             {/* New Section: Spending Category Breakdown */}
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-8">
-                <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
+            <div className={`bg-white rounded-2xl shadow-sm border border-gray-100 ${compact ? "p-4" : "p-8"}`}>
+                <div className={`flex flex-col md:flex-row justify-between items-start md:items-center gap-3 ${compact ? "mb-4" : "gap-4 mb-8"}`}>
                     <div>
-                        <h3 className="text-xl font-bold text-gray-900 font-primary">Pengeluaran per Kategori</h3>
+                        <h3 className={`font-bold text-gray-900 font-primary ${compact ? "text-lg" : "text-xl"}`}>Pengeluaran per Kategori</h3>
                         <p className="text-gray-500 text-sm mt-1">Distribusi pengeluaran Anda bulan ini</p>
                     </div>
-                    <div className="bg-rose-50 px-4 py-2 rounded-xl border border-rose-100">
-                        <span className="text-rose-600 font-bold text-lg">Total: {formatRupiah(totalActualSpending)}</span>
+                    <div className={`bg-rose-50 rounded-xl border border-rose-100 ${compact ? "px-3 py-1.5" : "px-4 py-2"}`}>
+                        <span className={`text-rose-600 font-bold ${compact ? "text-sm" : "text-lg"}`}>Total: {formatRupiah(totalActualSpending)}</span>
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
+                <div className={`grid grid-cols-1 lg:grid-cols-2 items-center ${compact ? "gap-4" : "gap-12"}`}>
                     {/* Donut Chart */}
-                    <div className="h-[350px] w-full relative">
+                    <div className={`w-full relative ${compact ? "h-[230px]" : "h-[350px]"}`}>
                         {categoryData.length === 0 ? (
                             <div className="h-full flex flex-center justify-center items-center flex-col text-gray-400">
                                 <Tag className="w-12 h-12 mb-2 opacity-20" />
@@ -287,14 +288,14 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
                                         data={categoryData}
                                         cx="50%"
                                         cy="50%"
-                                        innerRadius={90}
-                                        outerRadius={120}
+                                        innerRadius={compact ? 60 : 90}
+                                        outerRadius={compact ? 82 : 120}
                                         paddingAngle={8}
                                         dataKey="value"
                                         stroke="none"
                                         animationBegin={0}
                                         animationDuration={1500}
-                                        label={({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
+                                        label={compact ? false : ({ name, percent }) => `${name} ${((percent || 0) * 100).toFixed(0)}%`}
                                     >
                                         {categoryData.map((entry, index) => (
                                             <Cell key={`cell-cat-${index}`} fill={CATEGORY_COLORS[index % CATEGORY_COLORS.length]} />
@@ -309,8 +310,8 @@ export default function FinancialChart({ transactions, month }: FinancialChartPr
                         )}
                         {/* Center Text for Donut */}
                         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center">
-                            <p className="text-gray-400 text-xs font-medium uppercase tracking-wider">Boncos!</p>
-                            <p className="text-xl font-bold text-indigo-600 truncate max-w-[120px]">
+                            <p className="text-gray-400 text-[10px] font-medium uppercase tracking-wider">Boncos!</p>
+                            <p className={`font-bold text-indigo-600 truncate ${compact ? "text-base max-w-[100px]" : "text-xl max-w-[120px]"}`}>
                                 {categoryData[0]?.name || "-"}
                             </p>
                         </div>
