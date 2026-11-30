@@ -68,3 +68,10 @@ model TelegramUser {
   updatedAt        DateTime @updatedAt
 }
 
+model TelegramUpdate {
+  updateId  String   @id
+  processedAt DateTime @default(now())
+
+  @@index([processedAt])
+}
+

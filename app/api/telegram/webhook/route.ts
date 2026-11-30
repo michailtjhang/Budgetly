@@ -181,6 +181,25 @@ async function sendChatAction(chatId: number | string, action: string = "typing"
     }
 }
 
+async function claimTelegramUpdate(updateId: unknown): Promise<boolean> {
+    if (updateId === undefined || updateId === null) return true;
+
+    try {
+        await db.telegramUpdate.create({
+            data: { updateId: String(updateId) },
+        });
+        return true;
+    } catch (error) {
+        if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2002"
+        ) {
+            return false;
+        }
+        throw error;
+    }
+}
+
 // Daftarkan commands bot ke Telegram agar saat user mengetik '/' muncul autocomplete pilihan menu
 async function registerTelegramCommands(): Promise<boolean> {
     if (!BOT_TOKEN) return false;
@@ -942,6 +961,14 @@ export async function GET() {
 export async function POST(req: NextRequest) {
     try {
         const body = await req.json();
+
+        // Telegram dapat mengirim ulang update yang sama jika respons sebelumnya
+        // tidak diterima tepat waktu. Catat update_id untuk mencegah transaksi
+        // dan balasan ganda.
+        const isNewUpdate = await claimTelegramUpdate(body.update_id);
+        if (!isNewUpdate) {
+            return NextResponse.json({ ok: true });
+        }
 
         // Pastikan command Telegram sudah terdaftar di Telegram
         await ensureCommandsRegistered();
