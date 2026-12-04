@@ -7,7 +7,7 @@ export const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 export const genAIv2 = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
 // Model yang dipakai: gemini-4-hydrogen (utama) dengan fallback gemini-3.8-flash.
-const MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"];
+const MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.8-flash-lite"];
 const HYDROGEN_TIMEOUT_MS = 15000;
 
 // Model yang sudah terbukti gagal (404/403) di instance ini dilewati
@@ -65,60 +65,81 @@ export type GenerateContentInput = Parameters<
  * Panggil Gemini (cepat): thinking rendah, tanpa google_search, output JSON.
  * Urutan: gemini-4-hydrogen -> gemini-3.8-flash.
  */
+const RETRYABLE = /503|429|overloaded|high demand|unavailable|timeout|fetch failed|ECONNRESET|500/i;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function callModel(modelName: string, contents: GenerateContentInput | string): Promise<string> {
+    const isHydrogen = modelName.includes("hydrogen");
+
+    if (isHydrogen && typeof contents === "string" && genAIv2) {
+        const interaction = await withTimeout(
+            genAIv2.interactions.create({
+                model: `models/${modelName}`,
+                input: contents,
+                generation_config: { max_output_tokens: 2048, thinking_level: "low" },
+            }),
+            HYDROGEN_TIMEOUT_MS
+        );
+        const text = extractInteractionText(interaction);
+        if (text) return text;
+        throw new Error("empty response");
+    }
+
+    const model = genAI.getGenerativeModel({
+        model: modelName,
+        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
+    });
+    const result = await withTimeout(
+        model.generateContent(contents as GenerateContentInput),
+        isHydrogen ? HYDROGEN_TIMEOUT_MS : 30000
+    );
+    return result.response.text().trim();
+}
+
+/**
+ * Panggil Gemini: thinking rendah, tanpa google_search.
+ * Urutan model: hydrogen -> 3.8-flash -> 3.8-flash-lite.
+ * Error 503/429/timeout di-retry singkat (backoff) lalu pindah model.
+ */
 export async function generateGeminiContent(contents: GenerateContentInput | string): Promise<string> {
     const candidates = await getCandidateGeminiModels();
     let lastError: unknown = null;
+    const MAX_ATTEMPTS = 2; // per model
 
     for (const modelName of candidates) {
-        const isHydrogen = modelName.includes("hydrogen");
-
-        // Teks murni + hydrogen: Interactions API, thinking rendah, tanpa tools
-        if (isHydrogen && typeof contents === "string" && genAIv2) {
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
-                const interaction = await withTimeout(
-                    genAIv2.interactions.create({
-                        model: `models/${modelName}`,
-                        input: contents,
-                        generation_config: {
-                            max_output_tokens: 2048,
-                            thinking_level: "low",
-                        },
-                    }),
-                    HYDROGEN_TIMEOUT_MS
-                );
-                const text = extractInteractionText(interaction);
-                if (text) {
-                    cachedGeminiModel = modelName;
-                    return text;
-                }
+                const text = await callModel(modelName, contents);
+                cachedGeminiModel = modelName;
+                return text;
             } catch (err: unknown) {
                 const errMsg = err instanceof Error ? err.message : String(err);
-                console.warn(`[Gemini] ${modelName} (interactions) gagal: ${errMsg}`);
+                console.warn(`[Gemini] ${modelName} percobaan ${attempt} gagal: ${errMsg}`);
                 lastError = err;
-                if (/404|not found|400|403/.test(errMsg)) blacklistedModels.add(modelName);
-                continue; // langsung ke model berikutnya (jangan coba ulang model sama)
+
+                if (/404|not found|no longer available|not supported|403/.test(errMsg)) {
+                    blacklistedModels.add(modelName);
+                    if (cachedGeminiModel === modelName) cachedGeminiModel = null;
+                    break;
+                }
+                if (RETRYABLE.test(errMsg) && attempt < MAX_ATTEMPTS) {
+                    await sleep(600 * attempt);
+                    continue;
+                }
+                break; // pindah ke model berikutnya
             }
         }
+    }
 
+    // Putaran terakhir: semua model sibuk -> tunggu sebentar lalu coba sekali lagi
+    await sleep(1500);
+    for (const modelName of MODELS) {
         try {
-            const model = genAI.getGenerativeModel({
-                model: modelName,
-                generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
-            });
-            const result = await withTimeout(
-                model.generateContent(contents as GenerateContentInput),
-                isHydrogen ? HYDROGEN_TIMEOUT_MS : 30000
-            );
+            const text = await callModel(modelName, contents);
             cachedGeminiModel = modelName;
-            return result.response.text().trim();
-        } catch (err: unknown) {
-            const errMsg = err instanceof Error ? err.message : String(err);
-            console.warn(`[Gemini] ${modelName} gagal: ${errMsg}`);
+            return text;
+        } catch (err) {
             lastError = err;
-            if (/404|not found|no longer available|not supported/.test(errMsg)) {
-                blacklistedModels.add(modelName);
-                if (cachedGeminiModel === modelName) cachedGeminiModel = null;
-            }
         }
     }
 
