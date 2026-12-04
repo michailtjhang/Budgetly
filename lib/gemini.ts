@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+﻿import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
@@ -6,81 +6,21 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 export const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 export const genAIv2 = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
-// Model prioritas (gemini-4-hydrogen model eksperimental terbaru diutamakan, dengan fallback ke gemini-3.8-flash)
-const PREFERRED_MODELS = [
-    "models/gemini-4-hydrogen",
-    "gemini-4-hydrogen",
-    "gemini-3.8-flash",
-    "gemini-3.8-flash-lite",
-    "gemini-3.8-pro",
-    "gemini-3.0-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-1.5-flash-latest",
-    "gemini-1.5-pro",
-];
+// Model yang dipakai: gemini-4-hydrogen (utama) dengan fallback gemini-3.8-flash.
+const MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash"];
+const HYDROGEN_TIMEOUT_MS = 15000;
 
-// Model yang diketahui sudah discontinued / tidak tersedia untuk user baru
-const blacklistedModels = new Set<string>([
-    "gemini-2.5-flash",
-    "gemini-pro",
-]);
-
+// Model yang sudah terbukti gagal (404/403) di instance ini dilewati
+const blacklistedModels = new Set<string>();
 let cachedGeminiModel: string | null = null;
 
 export async function getCandidateGeminiModels(): Promise<string[]> {
-    const candidates: string[] = [];
-
-    // Jika sudah ada model yang terbukti berhasil sebelumnya, taruh di paling awal
-    if (cachedGeminiModel && !blacklistedModels.has(cachedGeminiModel)) {
-        candidates.push(cachedGeminiModel);
+    // Tanpa fetch daftar model ke Google (hemat 1 round-trip per pesan)
+    const list = MODELS.filter((m) => !blacklistedModels.has(m));
+    if (cachedGeminiModel && list.includes(cachedGeminiModel)) {
+        return [cachedGeminiModel, ...list.filter((m) => m !== cachedGeminiModel)];
     }
-
-    // 1. Ambil daftar model dinamis dari Google API
-    try {
-        if (GEMINI_API_KEY) {
-            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${GEMINI_API_KEY}`);
-            if (res.ok) {
-                const data = await res.json();
-                const validModels: string[] = (data.models || [])
-                    .filter((m: { name: string; supportedGenerationMethods?: string[] }) =>
-                        m.supportedGenerationMethods?.includes("generateContent") && m.name.startsWith("models/gemini-")
-                    )
-                    .map((m: { name: string }) => m.name.replace("models/", ""));
-
-                // Urutkan berdasarkan preferensi
-                for (const p of PREFERRED_MODELS) {
-                    const cleanP = p.replace("models/", "");
-                    if ((validModels.includes(cleanP) || p.includes("gemini-4-hydrogen")) && !blacklistedModels.has(p) && !candidates.includes(p)) {
-                        candidates.push(p);
-                    }
-                }
-
-                // Tambahkan sisa model valid lainnya
-                for (const m of validModels) {
-                    if (!blacklistedModels.has(m) && !candidates.includes(m)) {
-                        candidates.push(m);
-                    }
-                }
-            }
-        }
-    } catch (e) {
-        console.error("[Gemini] Error fetching dynamic Gemini models:", e);
-    }
-
-    // 2. Tambahkan preferred models statis jika belum ada di list
-    for (const p of PREFERRED_MODELS) {
-        if (!blacklistedModels.has(p) && !candidates.includes(p)) {
-            candidates.push(p);
-        }
-    }
-
-    // Pastikan models/gemini-4-hydrogen dan gemini-3.8-flash tetap ada di antrean
-    if (!candidates.includes("models/gemini-4-hydrogen") && !blacklistedModels.has("models/gemini-4-hydrogen")) {
-        candidates.unshift("models/gemini-4-hydrogen");
-    }
-
-    return candidates.length > 0 ? candidates : ["models/gemini-4-hydrogen", "gemini-3.8-flash"];
+    return list.length > 0 ? list : [...MODELS];
 }
 
 export async function getAvailableGeminiModel(): Promise<string> {
@@ -92,102 +32,92 @@ export function resetGeminiModelCache() {
     cachedGeminiModel = null;
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error(`timeout ${ms}ms`)), ms);
+        p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+    });
+}
+
+function extractInteractionText(interaction: Interactions.Interaction): string {
+    const lastStep = interaction.steps?.at(-1);
+    if (!lastStep || typeof lastStep !== "object") return "";
+    const rec = lastStep as Record<string, unknown>;
+    if (typeof rec.text === "string" && rec.text.trim()) return rec.text.trim();
+    if (Array.isArray(rec.content)) {
+        return rec.content
+            .map((c: unknown) => {
+                if (c && typeof c === "object" && "parts" in c && Array.isArray((c as { parts: unknown[] }).parts)) {
+                    return (c as { parts: { text?: string }[] }).parts.map((p) => p.text || "").join("");
+                }
+                return "";
+            })
+            .join("")
+            .trim();
+    }
+    return "";
+}
 export type GenerateContentInput = Parameters<
     ReturnType<GoogleGenerativeAI["getGenerativeModel"]>["generateContent"]
 >[0];
 
 /**
- * Memanggil Gemini API dengan retry dan fallback otomatis ke model lain
- * jika terjadi error 404 / deprecated / unavailable pada model tertentu.
- * Mendukung SDK @google/genai baru (Interactions API / gemini-4-hydrogen) serta fallback @google/generative-ai.
+ * Panggil Gemini (cepat): thinking rendah, tanpa google_search, output JSON.
+ * Urutan: gemini-4-hydrogen -> gemini-3.8-flash.
  */
 export async function generateGeminiContent(contents: GenerateContentInput | string): Promise<string> {
     const candidates = await getCandidateGeminiModels();
     let lastError: unknown = null;
 
-    for (const rawModelName of candidates) {
-        const normalizedName = rawModelName.replace(/^models\//, "");
+    for (const modelName of candidates) {
+        const isHydrogen = modelName.includes("hydrogen");
 
-        // 1. Coba gunakan @google/genai Interactions API (khusus teks & model gemini-4-hydrogen / models baru)
-        if (typeof contents === "string" && genAIv2 && (rawModelName.includes("gemini-4-hydrogen") || rawModelName.includes("hydrogen"))) {
+        // Teks murni + hydrogen: Interactions API, thinking rendah, tanpa tools
+        if (isHydrogen && typeof contents === "string" && genAIv2) {
             try {
-                const tools: Interactions.Tool[] = [
-                    {
-                        type: "google_search",
-                    },
-                ];
-
-                const interaction = await genAIv2.interactions.create({
-                    model: rawModelName.startsWith("models/") ? rawModelName : `models/${rawModelName}`,
-                    input: contents,
-                    tools: tools,
-                    generation_config: {
-                        max_output_tokens: 65536,
-                        thinking_level: "high",
-                    },
-                });
-
-                const lastStep = interaction.steps?.at(-1);
-                if (lastStep && typeof lastStep === "object") {
-                    const stepRecord = lastStep as Record<string, unknown>;
-                    if (typeof stepRecord.text === "string" && stepRecord.text.trim()) {
-                        cachedGeminiModel = rawModelName;
-                        return stepRecord.text.trim();
-                    }
-                    if (Array.isArray(stepRecord.content)) {
-                        const extracted = stepRecord.content
-                            .map((c: unknown) => {
-                                if (c && typeof c === "object" && "parts" in c && Array.isArray((c as { parts: unknown[] }).parts)) {
-                                    return (c as { parts: { text?: string }[] }).parts
-                                        .map((p) => p.text || "")
-                                        .join("");
-                                }
-                                return "";
-                            })
-                            .join("")
-                            .trim();
-                        if (extracted) {
-                            cachedGeminiModel = rawModelName;
-                            return extracted;
-                        }
-                    }
+                const interaction = await withTimeout(
+                    genAIv2.interactions.create({
+                        model: `models/${modelName}`,
+                        input: contents,
+                        generation_config: {
+                            max_output_tokens: 2048,
+                            thinking_level: "low",
+                        },
+                    }),
+                    HYDROGEN_TIMEOUT_MS
+                );
+                const text = extractInteractionText(interaction);
+                if (text) {
+                    cachedGeminiModel = modelName;
+                    return text;
                 }
-            } catch (interactionErr: unknown) {
-                const errMsg = interactionErr instanceof Error ? interactionErr.message : String(interactionErr);
-                console.warn(`[Gemini GenAIv2 Interaction] Model ${rawModelName} gagal: ${errMsg}. Mencoba generateContent fallback...`);
-                // Blacklist model ini jika not found / permission / unhandled
-                if (errMsg.includes("404") || errMsg.includes("not found") || errMsg.includes("400") || errMsg.includes("403")) {
-                    blacklistedModels.add(rawModelName);
-                }
+            } catch (err: unknown) {
+                const errMsg = err instanceof Error ? err.message : String(err);
+                console.warn(`[Gemini] ${modelName} (interactions) gagal: ${errMsg}`);
+                lastError = err;
+                if (/404|not found|400|403/.test(errMsg)) blacklistedModels.add(modelName);
+                continue; // langsung ke model berikutnya (jangan coba ulang model sama)
             }
         }
 
-        // 2. Fallback standar via generateContent (@google/generative-ai)
         try {
-            const model = genAI.getGenerativeModel({ model: normalizedName });
-            const result = await model.generateContent(contents as GenerateContentInput);
-            const text = result.response.text().trim();
-
-            // Berhasil! Tandai model ini sebagai model aktif
-            cachedGeminiModel = normalizedName;
-            return text;
+            const model = genAI.getGenerativeModel({
+                model: modelName,
+                generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
+            });
+            const result = await withTimeout(
+                model.generateContent(contents as GenerateContentInput),
+                isHydrogen ? HYDROGEN_TIMEOUT_MS : 30000
+            );
+            cachedGeminiModel = modelName;
+            return result.response.text().trim();
         } catch (err: unknown) {
             const errMsg = err instanceof Error ? err.message : String(err);
-            console.warn(`[Gemini] Model ${normalizedName} gagal: ${errMsg}. Mencoba model alternatif...`);
+            console.warn(`[Gemini] ${modelName} gagal: ${errMsg}`);
             lastError = err;
-
-            // Jika error 404, not found, deprecated, atau unsupported -> blacklist model ini
-            if (
-                errMsg.includes("404") ||
-                errMsg.includes("not found") ||
-                errMsg.includes("no longer available") ||
-                errMsg.includes("not supported")
-            ) {
-                blacklistedModels.add(rawModelName);
-                blacklistedModels.add(normalizedName);
-                if (cachedGeminiModel === rawModelName || cachedGeminiModel === normalizedName) {
-                    cachedGeminiModel = null;
-                }
+            if (/404|not found|no longer available|not supported/.test(errMsg)) {
+                blacklistedModels.add(modelName);
+                if (cachedGeminiModel === modelName) cachedGeminiModel = null;
             }
         }
     }

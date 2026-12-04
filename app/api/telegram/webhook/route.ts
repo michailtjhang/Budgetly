@@ -168,14 +168,14 @@ async function answerCallbackQuery(callbackQueryId: string, text?: string) {
 async function sendChatAction(chatId: number | string, action: string = "typing") {
     if (!BOT_TOKEN) return;
     try {
-        await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendChatAction`, {
+        fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendChatAction`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 chat_id: chatId,
                 action,
             }),
-        });
+        }).catch(() => {});
     } catch (err) {
         console.error("[Telegram] Error sending action:", err);
     }
@@ -239,7 +239,9 @@ async function ensureCommandsRegistered() {
 }
 
 // Auto-create tabel TelegramUser jika belum ada (failsafe)
+let telegramUserTableReady = false;
 async function ensureTelegramUserTable() {
+    if (telegramUserTableReady) return;
     try {
         await db.$executeRawUnsafe(`
             CREATE TABLE IF NOT EXISTS "TelegramUser" (
@@ -251,6 +253,7 @@ async function ensureTelegramUserTable() {
                 "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
         `);
+        telegramUserTableReady = true;
     } catch {
         // Ignored if table already exists
     }
@@ -970,8 +973,8 @@ export async function POST(req: NextRequest) {
             return NextResponse.json({ ok: true });
         }
 
-        // Pastikan command Telegram sudah terdaftar di Telegram
-        await ensureCommandsRegistered();
+        // Registrasi command tidak memblokir pemrosesan pesan
+        void ensureCommandsRegistered();
 
         // ==========================================
         // HANDLE CALLBACK QUERY (Klik Tombol Inline)
