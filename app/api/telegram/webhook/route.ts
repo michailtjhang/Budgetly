@@ -945,61 +945,12 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
 }
 
 // Endpoint GET untuk mengecek status webhook & mendaftarkan command otomatis
-export async function GET(req: NextRequest) {
-    // Benchmark: /api/telegram/webhook?bench=1 -> uji kecepatan & error tiap model
-    if (req.nextUrl.searchParams.get("bench") && GEMINI_API_KEY) {
-        const tests: { model: string; thinking0?: boolean }[] = [
-            { model: "gemini-3.5-flash-lite" },
-            { model: "gemini-3.1-flash-lite" },
-            { model: "gemini-flash-lite-latest" },
-            { model: "gemini-3.6-flash" },
-            { model: "gemini-3.7-flash" },
-            { model: "gemini-3.8-flash" },
-            { model: "gemma-4-26b-a4b-it" },
-        ];        const results = await Promise.all(tests.map(async (t) => {
-            const start = Date.now();
-            try {
-                const r = await fetch(
-                    `https://generativelanguage.googleapis.com/v1beta/models/${t.model}:generateContent?key=${GEMINI_API_KEY}`,
-                    {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        signal: AbortSignal.timeout(25000),
-                        body: JSON.stringify({
-                            contents: [{ parts: [{ text: 'Balas JSON saja: {"ok":true}' }] }],
-                            generationConfig: {
-                                maxOutputTokens: 256,
-                                ...(t.thinking0 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-                            },
-                        }),
-                    }
-                );
-                const txt = await r.text();
-                return { model: t.model, thinking0: !!t.thinking0, status: r.status, ms: Date.now() - start, snippet: txt.slice(0, 200) };
-            } catch (e) {
-                return { model: t.model, thinking0: !!t.thinking0, status: "ERR", ms: Date.now() - start, snippet: String(e).slice(0, 200) };
-            }
-        }));
-        return NextResponse.json({ results });
-    }
-
+export async function GET() {
     let commandsResult = false;
     if (BOT_TOKEN) {
         commandsResult = await registerTelegramCommands();
     }
-    // Diagnostik: daftar model yang benar-benar tersedia untuk API key ini
-    let availableModels: string[] = [];
-    try {
-        if (GEMINI_API_KEY) {
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${GEMINI_API_KEY}`);
-            const j = await r.json();
-            availableModels = (j.models || [])
-                .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes("generateContent"))
-                .map((m: { name: string }) => m.name.replace("models/", ""));
-        }
-    } catch { /* ignore */ }
     return NextResponse.json({
-        availableModels,
         status: "active",
         botConfigured: Boolean(BOT_TOKEN),
         geminiConfigured: Boolean(GEMINI_API_KEY),
@@ -1728,4 +1679,5 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
         return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
     }
 }
+
 
