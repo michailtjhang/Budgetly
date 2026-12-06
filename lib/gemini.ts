@@ -7,8 +7,10 @@ export const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 export const genAIv2 = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
 // Model yang dipakai: gemini-4-hydrogen (utama) dengan fallback gemini-3.8-flash.
-const MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.8-flash-lite"];
-const HYDROGEN_TIMEOUT_MS = 15000;
+const MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-4-hydrogen"];
+const HYDROGEN_TIMEOUT_MS = 10000;
+const FLASH_TIMEOUT_MS = 15000;
+const TOTAL_BUDGET_MS = 40000; // harus < maxDuration webhook (60s)
 
 // Model yang sudah terbukti gagal (404/403) di instance ini dilewati
 const blacklistedModels = new Set<string>();
@@ -65,7 +67,7 @@ export type GenerateContentInput = Parameters<
  * Panggil Gemini (cepat): thinking rendah, tanpa google_search, output JSON.
  * Urutan: gemini-4-hydrogen -> gemini-3.8-flash.
  */
-const RETRYABLE = /503|429|overloaded|high demand|unavailable|timeout|fetch failed|ECONNRESET|500/i;
+const RETRYABLE = /503|429|overloaded|high demand|unavailable|fetch failed|ECONNRESET|500/i;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function callModel(modelName: string, contents: GenerateContentInput | string): Promise<string> {
@@ -91,7 +93,7 @@ async function callModel(modelName: string, contents: GenerateContentInput | str
     });
     const result = await withTimeout(
         model.generateContent(contents as GenerateContentInput),
-        isHydrogen ? HYDROGEN_TIMEOUT_MS : 30000
+        isHydrogen ? HYDROGEN_TIMEOUT_MS : FLASH_TIMEOUT_MS
     );
     return result.response.text().trim();
 }
@@ -104,9 +106,11 @@ async function callModel(modelName: string, contents: GenerateContentInput | str
 export async function generateGeminiContent(contents: GenerateContentInput | string): Promise<string> {
     const candidates = await getCandidateGeminiModels();
     let lastError: unknown = null;
-    const MAX_ATTEMPTS = 2; // per model
+    const MAX_ATTEMPTS = 2; // per model (hanya untuk 503/429)
+    const startedAt = Date.now();
 
     for (const modelName of candidates) {
+        if (Date.now() - startedAt > TOTAL_BUDGET_MS) break;
         for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
             try {
                 const text = await callModel(modelName, contents);
@@ -132,8 +136,9 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
     }
 
     // Putaran terakhir: semua model sibuk -> tunggu sebentar lalu coba sekali lagi
-    await sleep(1500);
-    for (const modelName of MODELS) {
+    if (Date.now() - startedAt > TOTAL_BUDGET_MS - 15000) throw lastError || new Error("Gemini timeout");
+    await sleep(1000);
+    for (const modelName of MODELS.slice(0, 2)) {
         try {
             const text = await callModel(modelName, contents);
             cachedGeminiModel = modelName;
@@ -145,3 +150,6 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
 
     throw lastError || new Error("Semua kandidat model Gemini gagal dieksekusi.");
 }
+
+
+
