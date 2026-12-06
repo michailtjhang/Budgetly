@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { generateGeminiContent } from "@/lib/gemini";
@@ -40,19 +40,19 @@ const BOT_COMMANDS = [
 const MAIN_MENU_KEYBOARD = {
     inline_keyboard: [
         [
-            { text: "💳 Cek Saldo", callback_data: "cmd_saldo" },
-            { text: "📈 Portofolio Investasi", callback_data: "cmd_investasi" }
+            { text: "ðŸ’³ Cek Saldo", callback_data: "cmd_saldo" },
+            { text: "ðŸ“ˆ Portofolio Investasi", callback_data: "cmd_investasi" }
         ],
         [
-            { text: "📊 Rekap Bulan Ini", callback_data: "cmd_rekap" },
-            { text: "📜 10 Riwayat", callback_data: "cmd_riwayat" }
+            { text: "ðŸ“Š Rekap Bulan Ini", callback_data: "cmd_rekap" },
+            { text: "ðŸ“œ 10 Riwayat", callback_data: "cmd_riwayat" }
         ],
         [
-            { text: "✏️ Revisi Terakhir", callback_data: "cmd_revisi" },
-            { text: "❓ Panduan & Bantuan", callback_data: "cmd_bantuan" }
+            { text: "âœï¸ Revisi Terakhir", callback_data: "cmd_revisi" },
+            { text: "â“ Panduan & Bantuan", callback_data: "cmd_bantuan" }
         ],
         [
-            { text: "👤 Status Akun", callback_data: "cmd_status" }
+            { text: "ðŸ‘¤ Status Akun", callback_data: "cmd_status" }
         ]
     ]
 };
@@ -60,8 +60,8 @@ const MAIN_MENU_KEYBOARD = {
 const QUICK_REVISI_KEYBOARD = {
     inline_keyboard: [
         [
-            { text: "✏️ Revisi Transaksi Ini", callback_data: "cmd_revisi" },
-            { text: "💳 Cek Saldo", callback_data: "cmd_saldo" }
+            { text: "âœï¸ Revisi Transaksi Ini", callback_data: "cmd_revisi" },
+            { text: "ðŸ’³ Cek Saldo", callback_data: "cmd_saldo" }
         ]
     ]
 };
@@ -318,71 +318,71 @@ async function unlinkTelegramUser(telegramId: string): Promise<boolean> {
 
 // Tampilkan Menu Interaktif
 async function handleShowMenu(chatId: number | string, clerkUserId: string, messageId?: number) {
-    const menuMsg = `📋 <b>Menu Budgetly Assistant</b>\n\n` +
+    const menuMsg = `ðŸ“‹ <b>Menu Budgetly Assistant</b>\n\n` +
         `Silakan pilih menu di bawah ini atau ketik langsung perintah yang Anda inginkan:\n\n` +
-        `• /saldo - Cek rincian saldo rekening & e-wallet\n` +
-        `• /investasi - Cek portofolio investasi & saham\n` +
-        `• /rekap - Ringkasan pengeluaran & pemasukan bulan ini\n` +
-        `• /riwayat - 10 riwayat transaksi terakhir\n` +
-        `• /revisi - Perbaiki atau batalkan transaksi terakhir\n` +
-        `• /bantuan - Panduan lengkap & contoh pencatatan\n` +
-        `• /status - Cek status koneksi akun Budgetly\n` +
-        `• /logout - Putuskan koneksi akun`;
+        `â€¢ /saldo - Cek rincian saldo rekening & e-wallet\n` +
+        `â€¢ /investasi - Cek portofolio investasi & saham\n` +
+        `â€¢ /rekap - Ringkasan pengeluaran & pemasukan bulan ini\n` +
+        `â€¢ /riwayat - 10 riwayat transaksi terakhir\n` +
+        `â€¢ /revisi - Perbaiki atau batalkan transaksi terakhir\n` +
+        `â€¢ /bantuan - Panduan lengkap & contoh pencatatan\n` +
+        `â€¢ /status - Cek status koneksi akun Budgetly\n` +
+        `â€¢ /logout - Putuskan koneksi akun`;
 
     await sendTelegramMessage(chatId, menuMsg, messageId, MAIN_MENU_KEYBOARD);
 }
 
 // Tampilkan Panduan / Bantuan
 async function handleShowHelp(chatId: number | string, clerkUserId: string, messageId?: number) {
-    const welcomeText = `👋 <b>Halo! Akun Budgetly Anda Sudah Terhubung!</b>
-👤 ID: <code>${clerkUserId}</code>
+    const welcomeText = `ðŸ‘‹ <b>Halo! Akun Budgetly Anda Sudah Terhubung!</b>
+ðŸ‘¤ ID: <code>${clerkUserId}</code>
 
-💡 <b>Cara Penggunaan:</b>
+ðŸ’¡ <b>Cara Penggunaan:</b>
 
-1️⃣ <b>Transfer Antar Rekening & Admin Fee:</b>
-• <i>"tf ke jago dari bri 300k ada admin 7500"</i>
-• <i>"transfer 100k dari bca ke seabank"</i>
-• <i>"top up ovo dari bca 25rb admin 1000"</i>
-👉 <i>(Saldo pengirim terpotong nominal + admin, dan penerima bertambah!)</i>
+1ï¸âƒ£ <b>Transfer Antar Rekening & Admin Fee:</b>
+â€¢ <i>"tf ke jago dari bri 300k ada admin 7500"</i>
+â€¢ <i>"transfer 100k dari bca ke seabank"</i>
+â€¢ <i>"top up ovo dari bca 25rb admin 1000"</i>
+ðŸ‘‰ <i>(Saldo pengirim terpotong nominal + admin, dan penerima bertambah!)</i>
 
-2️⃣ <b>Catat Portofolio Investasi:</b>
-• <i>"investasi bibit reksa dana 500rb"</i>
-• <i>"beli saham bbca di stockbit 1.5jt pake bca"</i>
-• <i>"beli emas antam 2 gram 2.6jt di pegadaian"</i>
-• <i>"beli crypto btc 1jt di indodax pake jago"</i>
-👉 <i>(Portofolio langsung tercatat di menu Investasi Budgetly!)</i>
+2ï¸âƒ£ <b>Catat Portofolio Investasi:</b>
+â€¢ <i>"investasi bibit reksa dana 500rb"</i>
+â€¢ <i>"beli saham bbca di stockbit 1.5jt pake bca"</i>
+â€¢ <i>"beli emas antam 2 gram 2.6jt di pegadaian"</i>
+â€¢ <i>"beli crypto btc 1jt di indodax pake jago"</i>
+ðŸ‘‰ <i>(Portofolio langsung tercatat di menu Investasi Budgetly!)</i>
 
-3️⃣ <b>Pengeluaran / Pemasukan Teks:</b>
-• <i>"makan siang geprek 25rb pake bca"</i>
-• <i>"bensin 35k tunai"</i>
-• <i>"gaji bulanan 10jt masuk mandiri"</i>
+3ï¸âƒ£ <b>Pengeluaran / Pemasukan Teks:</b>
+â€¢ <i>"makan siang geprek 25rb pake bca"</i>
+â€¢ <i>"bensin 35k tunai"</i>
+â€¢ <i>"gaji bulanan 10jt masuk mandiri"</i>
 
-4️⃣ <b>Bisa Catat Tanggal Lampau (Kemarin, Lusa, dll):</b>
-• <i>"kemarin saya makan bakso 25rb pake bca"</i>
-• <i>"kemarin keluar 50rb buat bensin"</i>
-• <i>"2 hari lalu tf ke gopay dari bca 100rb"</i>
-👉 <i>(Tanggal otomatis disesuaikan ke kemarin / hari lampau!)</i>
+4ï¸âƒ£ <b>Bisa Catat Tanggal Lampau (Kemarin, Lusa, dll):</b>
+â€¢ <i>"kemarin saya makan bakso 25rb pake bca"</i>
+â€¢ <i>"kemarin keluar 50rb buat bensin"</i>
+â€¢ <i>"2 hari lalu tf ke gopay dari bca 100rb"</i>
+ðŸ‘‰ <i>(Tanggal otomatis disesuaikan ke kemarin / hari lampau!)</i>
 
-5️⃣ <b>Kirim Foto Struk / QRIS / Bukti Transfer:</b>
-• Langsung kirim foto screenshot QRIS atau bukti transfer!
-• AI otomatis mendeteksi nominal, merchant, dan rekening pengeluaran.
+5ï¸âƒ£ <b>Kirim Foto Struk / QRIS / Bukti Transfer:</b>
+â€¢ Langsung kirim foto screenshot QRIS atau bukti transfer!
+â€¢ AI otomatis mendeteksi nominal, merchant, dan rekening pengeluaran.
 
-✏️ <b>Revisi Transaksi (Jika Salah Ketik):</b>
-• /revisi - Tampilkan transaksi terakhir & opsi ubah/hapus
-• /revisi 35rb - Ubah nominal saja
-• /revisi pake Mandiri - Ubah rekening saja
-• /revisi makan soto 30rb pake jago - Ubah rincian lengkap
-• /revisi hapus - Batalkan/hapus transaksi terakhir
+âœï¸ <b>Revisi Transaksi (Jika Salah Ketik):</b>
+â€¢ /revisi - Tampilkan transaksi terakhir & opsi ubah/hapus
+â€¢ /revisi 35rb - Ubah nominal saja
+â€¢ /revisi pake Mandiri - Ubah rekening saja
+â€¢ /revisi makan soto 30rb pake jago - Ubah rincian lengkap
+â€¢ /revisi hapus - Batalkan/hapus transaksi terakhir
 
-📊 <b>Daftar Perintah (Ketik '/' untuk melihat menu):</b>
-• /menu - Tampilkan tombol menu interaktif
-• /saldo - Cek rincian saldo rekening & e-wallet
-• /investasi - Cek portofolio investasi & saham
-• /rekap - Ringkasan pengeluaran & pemasukan bulan ini
-• /riwayat - Lihat 10 transaksi terakhir
-• /revisi - Perbaiki atau batalkan transaksi terakhir
-• /status - Cek status akun Anda
-• /logout - Putuskan koneksi akun`;
+ðŸ“Š <b>Daftar Perintah (Ketik '/' untuk melihat menu):</b>
+â€¢ /menu - Tampilkan tombol menu interaktif
+â€¢ /saldo - Cek rincian saldo rekening & e-wallet
+â€¢ /investasi - Cek portofolio investasi & saham
+â€¢ /rekap - Ringkasan pengeluaran & pemasukan bulan ini
+â€¢ /riwayat - Lihat 10 transaksi terakhir
+â€¢ /revisi - Perbaiki atau batalkan transaksi terakhir
+â€¢ /status - Cek status akun Anda
+â€¢ /logout - Putuskan koneksi akun`;
 
     await sendTelegramMessage(chatId, welcomeText, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -396,13 +396,13 @@ async function handleShowInvestments(chatId: number | string, clerkUserId: strin
     });
 
     if (investments.length === 0) {
-        const emptyMsg = `📈 <b>Portofolio Investasi Budgetly</b>\n\n` +
+        const emptyMsg = `ðŸ“ˆ <b>Portofolio Investasi Budgetly</b>\n\n` +
             `Belum ada portofolio investasi yang tercatat di akun Anda.\n\n` +
-            `💡 <b>Cara Mencatat Investasi lewat Chat:</b>\n` +
-            `• <i>"investasi bibit reksa dana 500rb"</i>\n` +
-            `• <i>"beli saham bbca di stockbit 1.5jt pake bca"</i>\n` +
-            `• <i>"beli emas antam 2 gram 2.6jt di pegadaian"</i>\n` +
-            `• <i>"beli crypto btc 1jt di indodax pake jago"</i>\n\n` +
+            `ðŸ’¡ <b>Cara Mencatat Investasi lewat Chat:</b>\n` +
+            `â€¢ <i>"investasi bibit reksa dana 500rb"</i>\n` +
+            `â€¢ <i>"beli saham bbca di stockbit 1.5jt pake bca"</i>\n` +
+            `â€¢ <i>"beli emas antam 2 gram 2.6jt di pegadaian"</i>\n` +
+            `â€¢ <i>"beli crypto btc 1jt di indodax pake jago"</i>\n\n` +
             `Portofolio otomatis tersimpan ke dashboard Budgetly Anda!`;
         await sendTelegramMessage(chatId, emptyMsg, messageId, MAIN_MENU_KEYBOARD);
         return;
@@ -410,15 +410,15 @@ async function handleShowInvestments(chatId: number | string, clerkUserId: strin
 
     const totalPortfolio = investments.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
 
-    let msg = `📈 <b>Portofolio Investasi Anda (${investments.length} Aset):</b>\n\n`;
+    let msg = `ðŸ“ˆ <b>Portofolio Investasi Anda (${investments.length} Aset):</b>\n\n`;
     for (const inv of investments) {
-        msg += `• <b>${inv.name}</b> (${inv.platform})\n`;
-        msg += `   🏷️ <i>${inv.type}</i>${inv.units ? ` • <b>${inv.units} unit</b>` : ""}\n`;
-        msg += `   💰 <b>Nilai:</b> <code>${formatRupiah(inv.amount)}</code>\n\n`;
+        msg += `â€¢ <b>${inv.name}</b> (${inv.platform})\n`;
+        msg += `   ðŸ·ï¸ <i>${inv.type}</i>${inv.units ? ` â€¢ <b>${inv.units} unit</b>` : ""}\n`;
+        msg += `   ðŸ’° <b>Nilai:</b> <code>${formatRupiah(inv.amount)}</code>\n\n`;
     }
-    msg += `━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `📊 <b>Total Nilai Portofolio:</b> <code>${formatRupiah(totalPortfolio)}</code>\n\n`;
-    msg += `💡 <i>Catat investasi baru kapan saja dengan mengetik misal: "beli saham bbca 1jt di stockbit"</i>`;
+    msg += `â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”\n`;
+    msg += `ðŸ“Š <b>Total Nilai Portofolio:</b> <code>${formatRupiah(totalPortfolio)}</code>\n\n`;
+    msg += `ðŸ’¡ <i>Catat investasi baru kapan saja dengan mengetik misal: "beli saham bbca 1jt di stockbit"</i>`;
 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -435,26 +435,26 @@ async function handleShowHistory(chatId: number | string, clerkUserId: string, m
     if (transactions.length === 0) {
         await sendTelegramMessage(
             chatId,
-            "📜 <b>Riwayat Transaksi</b>\n\nBelum ada transaksi yang tercatat di akun Budgetly Anda.",
+            "ðŸ“œ <b>Riwayat Transaksi</b>\n\nBelum ada transaksi yang tercatat di akun Budgetly Anda.",
             messageId,
             MAIN_MENU_KEYBOARD
         );
         return;
     }
 
-    let msg = `📜 <b>10 Riwayat Transaksi Terakhir:</b>\n\n`;
+    let msg = `ðŸ“œ <b>10 Riwayat Transaksi Terakhir:</b>\n\n`;
     for (const t of transactions) {
         const isIncome = t.type === "income";
-        const symbol = isIncome ? "🟢" : "🔴";
+        const symbol = isIncome ? "ðŸŸ¢" : "ðŸ”´";
         const sign = isIncome ? "+" : "-";
         const tDate = new Date(t.date);
         const dateStr = `${tDate.getDate().toString().padStart(2, "0")}/${(tDate.getMonth() + 1).toString().padStart(2, "0")}/${tDate.getFullYear()}`;
 
-        msg += `${symbol} <b>${sign}${formatRupiah(t.amount)}</b> • ${t.description}\n`;
-        msg += `   📅 <i>${dateStr}</i> | 🏦 <i>${t.account || "Lainnya"}</i> | 📁 <i>${t.category || "Lainnya"}</i>\n\n`;
+        msg += `${symbol} <b>${sign}${formatRupiah(t.amount)}</b> â€¢ ${t.description}\n`;
+        msg += `   ðŸ“… <i>${dateStr}</i> | ðŸ¦ <i>${t.account || "Lainnya"}</i> | ðŸ“ <i>${t.category || "Lainnya"}</i>\n\n`;
     }
 
-    msg += `💡 <i>Ketik /revisi jika ingin mengubah atau membatalkan transaksi terakhir.</i>`;
+    msg += `ðŸ’¡ <i>Ketik /revisi jika ingin mengubah atau membatalkan transaksi terakhir.</i>`;
 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -487,18 +487,18 @@ async function handleShowSaldo(chatId: number | string, clerkUserId: string, mes
     if (nonZeroAccounts.length === 0) {
         await sendTelegramMessage(
             chatId,
-            "🏦 <b>Saldo Akun Budgetly</b>\n\nBelum ada saldo transaksi yang tercatat di akun Anda.",
+            "ðŸ¦ <b>Saldo Akun Budgetly</b>\n\nBelum ada saldo transaksi yang tercatat di akun Anda.",
             messageId,
             MAIN_MENU_KEYBOARD
         );
         return;
     }
 
-    let msg = `🏦 <b>Rincian Saldo Akun Budgetly:</b>\n\n`;
+    let msg = `ðŸ¦ <b>Rincian Saldo Akun Budgetly:</b>\n\n`;
     for (const [accName, bal] of nonZeroAccounts) {
-        msg += `• <b>${accName}</b>: <code>${formatRupiah(bal)}</code>\n`;
+        msg += `â€¢ <b>${accName}</b>: <code>${formatRupiah(bal)}</code>\n`;
     }
-    msg += `\n💰 <b>Total Saldo:</b> <code>${formatRupiah(totalBalance)}</code>`;
+    msg += `\nðŸ’° <b>Total Saldo:</b> <code>${formatRupiah(totalBalance)}</code>`;
 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -530,11 +530,11 @@ async function handleShowRekap(chatId: number | string, clerkUserId: string, mes
     ];
     const currentMonthName = monthNames[now.getMonth()];
 
-    const rekapMsg = `📊 <b>Rekap Bulan ${currentMonthName} ${now.getFullYear()}</b>\n\n` +
-        `🟢 <b>Pemasukan:</b> <code>${formatRupiah(incomeTotal)}</code>\n` +
-        `🔴 <b>Pengeluaran:</b> <code>${formatRupiah(expenseTotal)}</code>\n` +
-        `💵 <b>Selisih (Net):</b> <code>${formatRupiah(incomeTotal - expenseTotal)}</code>\n\n` +
-        `📝 Total: ${transactions.length} transaksi`;
+    const rekapMsg = `ðŸ“Š <b>Rekap Bulan ${currentMonthName} ${now.getFullYear()}</b>\n\n` +
+        `ðŸŸ¢ <b>Pemasukan:</b> <code>${formatRupiah(incomeTotal)}</code>\n` +
+        `ðŸ”´ <b>Pengeluaran:</b> <code>${formatRupiah(expenseTotal)}</code>\n` +
+        `ðŸ’µ <b>Selisih (Net):</b> <code>${formatRupiah(incomeTotal - expenseTotal)}</code>\n\n` +
+        `ðŸ“ Total: ${transactions.length} transaksi`;
 
     await sendTelegramMessage(chatId, rekapMsg, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -544,10 +544,10 @@ async function handleShowStatus(chatId: number | string, senderId: string, clerk
     if (clerkUserId) {
         await sendTelegramMessage(
             chatId,
-            `👤 <b>Status Akun Anda:</b>\n\n` +
-            `• <b>Telegram ID:</b> <code>${senderId}</code>\n` +
-            `• <b>Clerk User ID:</b> <code>${clerkUserId}</code>\n` +
-            `• <b>Status:</b> 🟢 Terhubung\n\n` +
+            `ðŸ‘¤ <b>Status Akun Anda:</b>\n\n` +
+            `â€¢ <b>Telegram ID:</b> <code>${senderId}</code>\n` +
+            `â€¢ <b>Clerk User ID:</b> <code>${clerkUserId}</code>\n` +
+            `â€¢ <b>Status:</b> ðŸŸ¢ Terhubung\n\n` +
             `<i>Ketik /logout jika ingin memutuskan atau berganti akun.</i>`,
             messageId,
             MAIN_MENU_KEYBOARD
@@ -555,9 +555,9 @@ async function handleShowStatus(chatId: number | string, senderId: string, clerk
     } else {
         await sendTelegramMessage(
             chatId,
-            `👤 <b>Status Akun Anda:</b>\n\n` +
-            `• <b>Telegram ID:</b> <code>${senderId}</code>\n` +
-            `• <b>Status:</b> 🔴 Belum terhubung\n\n` +
+            `ðŸ‘¤ <b>Status Akun Anda:</b>\n\n` +
+            `â€¢ <b>Telegram ID:</b> <code>${senderId}</code>\n` +
+            `â€¢ <b>Status:</b> ðŸ”´ Belum terhubung\n\n` +
             `Silakan kirimkan User ID Budgetly Anda untuk mulai mencatat keuangan.`,
             messageId
         );
@@ -575,7 +575,7 @@ async function handleShowRevisiPrompt(chatId: number | string, clerkUserId: stri
     if (!lastTx) {
         await sendTelegramMessage(
             chatId,
-            "⚠️ <b>Belum Ada Transaksi</b>\n\nAnda belum memiliki transaksi yang tercatat untuk direvisi.",
+            "âš ï¸ <b>Belum Ada Transaksi</b>\n\nAnda belum memiliki transaksi yang tercatat untuk direvisi.",
             messageId,
             MAIN_MENU_KEYBOARD
         );
@@ -586,30 +586,30 @@ async function handleShowRevisiPrompt(chatId: number | string, clerkUserId: stri
     const dateStr = formatTanggalIndo(tDate);
     const isIncome = lastTx.type === "income";
 
-    const msg = `🔍 <b>Transaksi Terakhir Anda:</b>\n\n` +
-        `📝 <b>Keterangan:</b> ${lastTx.description}\n` +
-        `💰 <b>Nominal:</b> <code>${formatRupiah(lastTx.amount)}</code>\n` +
-        `🏷️ <b>Tipe:</b> ${isIncome ? "🟢 Pemasukan" : "🔴 Pengeluaran"}\n` +
-        `🏦 <b>Akun:</b> ${lastTx.account || "Lainnya"}\n` +
-        `📁 <b>Kategori:</b> ${lastTx.category || "Lainnya"}\n` +
-        `📅 <b>Tanggal:</b> ${dateStr}\n\n` +
-        `💡 <b>Cara Merevisi:</b>\n` +
+    const msg = `ðŸ” <b>Transaksi Terakhir Anda:</b>\n\n` +
+        `ðŸ“ <b>Keterangan:</b> ${lastTx.description}\n` +
+        `ðŸ’° <b>Nominal:</b> <code>${formatRupiah(lastTx.amount)}</code>\n` +
+        `ðŸ·ï¸ <b>Tipe:</b> ${isIncome ? "ðŸŸ¢ Pemasukan" : "ðŸ”´ Pengeluaran"}\n` +
+        `ðŸ¦ <b>Akun:</b> ${lastTx.account || "Lainnya"}\n` +
+        `ðŸ“ <b>Kategori:</b> ${lastTx.category || "Lainnya"}\n` +
+        `ðŸ“… <b>Tanggal:</b> ${dateStr}\n\n` +
+        `ðŸ’¡ <b>Cara Merevisi:</b>\n` +
         `Ketik <code>/revisi [koreksi Anda]</code>\n\n` +
         `<b>Contoh koreksi:</b>\n` +
-        `• <code>/revisi 35rb</code> <i>(Hanya ubah nominal)</i>\n` +
-        `• <code>/revisi pake Mandiri</code> <i>(Hanya ubah rekening)</i>\n` +
-        `• <code>/revisi makan soto 30rb pake Jago</code> <i>(Ubah data lengkap)</i>\n` +
-        `• <code>/revisi kemarin</code> <i>(Hanya ubah tanggal)</i>\n\n` +
+        `â€¢ <code>/revisi 35rb</code> <i>(Hanya ubah nominal)</i>\n` +
+        `â€¢ <code>/revisi pake Mandiri</code> <i>(Hanya ubah rekening)</i>\n` +
+        `â€¢ <code>/revisi makan soto 30rb pake Jago</code> <i>(Ubah data lengkap)</i>\n` +
+        `â€¢ <code>/revisi kemarin</code> <i>(Hanya ubah tanggal)</i>\n\n` +
         `Atau klik tombol di bawah jika ingin membatalkan/menghapus transaksi ini:`;
 
     const keyboard = {
         inline_keyboard: [
             [
-                { text: "🗑️ Batalkan / Hapus Transaksi Ini", callback_data: `revisi_delete_${lastTx.id}` }
+                { text: "ðŸ—‘ï¸ Batalkan / Hapus Transaksi Ini", callback_data: `revisi_delete_${lastTx.id}` }
             ],
             [
-                { text: "📜 Lihat Riwayat", callback_data: "cmd_riwayat" },
-                { text: "📋 Menu Utama", callback_data: "cmd_menu" }
+                { text: "ðŸ“œ Lihat Riwayat", callback_data: "cmd_riwayat" },
+                { text: "ðŸ“‹ Menu Utama", callback_data: "cmd_menu" }
             ]
         ]
     };
@@ -635,7 +635,7 @@ async function handleDeleteTransaction(chatId: number | string, clerkUserId: str
     }
 
     if (!targetTx) {
-        await sendTelegramMessage(chatId, "⚠️ Tidak ada transaksi yang dapat dihapus.", messageId, MAIN_MENU_KEYBOARD);
+        await sendTelegramMessage(chatId, "âš ï¸ Tidak ada transaksi yang dapat dihapus.", messageId, MAIN_MENU_KEYBOARD);
         return;
     }
 
@@ -656,10 +656,10 @@ async function handleDeleteTransaction(chatId: number | string, clerkUserId: str
             where: { id: { in: idsToDelete } },
         });
 
-        const replyMsg = `🗑️ <b>Transfer Berhasil Dibatalkan!</b>\n\n` +
-            `• <b>Keterangan:</b> ${targetTx.description}\n` +
-            `• <b>Nominal:</b> <code>${formatRupiah(targetTx.amount)}</code>\n\n` +
-            `✅ <i>Catatan transfer beserta saldo rekening terkait telah dibatalkan dari Budgetly.</i>`;
+        const replyMsg = `ðŸ—‘ï¸ <b>Transfer Berhasil Dibatalkan!</b>\n\n` +
+            `â€¢ <b>Keterangan:</b> ${targetTx.description}\n` +
+            `â€¢ <b>Nominal:</b> <code>${formatRupiah(targetTx.amount)}</code>\n\n` +
+            `âœ… <i>Catatan transfer beserta saldo rekening terkait telah dibatalkan dari Budgetly.</i>`;
         await sendTelegramMessage(chatId, replyMsg, messageId, MAIN_MENU_KEYBOARD);
         return;
     }
@@ -669,11 +669,11 @@ async function handleDeleteTransaction(chatId: number | string, clerkUserId: str
         where: { id: targetTx.id },
     });
 
-    const replyMsg = `🗑️ <b>Transaksi Berhasil Dihapus!</b>\n\n` +
-        `• <b>Keterangan:</b> ${targetTx.description}\n` +
-        `• <b>Nominal:</b> <code>${formatRupiah(targetTx.amount)}</code>\n` +
-        `• <b>Akun:</b> ${targetTx.account || "Lainnya"}\n\n` +
-        `✅ <i>Catatan transaksi telah dihapus dari Budgetly.</i>`;
+    const replyMsg = `ðŸ—‘ï¸ <b>Transaksi Berhasil Dihapus!</b>\n\n` +
+        `â€¢ <b>Keterangan:</b> ${targetTx.description}\n` +
+        `â€¢ <b>Nominal:</b> <code>${formatRupiah(targetTx.amount)}</code>\n` +
+        `â€¢ <b>Akun:</b> ${targetTx.account || "Lainnya"}\n\n` +
+        `âœ… <i>Catatan transaksi telah dihapus dari Budgetly.</i>`;
     await sendTelegramMessage(chatId, replyMsg, messageId, MAIN_MENU_KEYBOARD);
 }
 
@@ -687,7 +687,7 @@ async function handlePerformRevision(chatId: number | string, clerkUserId: strin
     });
 
     if (!lastTx) {
-        await sendTelegramMessage(chatId, "⚠️ Belum ada transaksi yang dapat direvisi.", messageId);
+        await sendTelegramMessage(chatId, "âš ï¸ Belum ada transaksi yang dapat direvisi.", messageId);
         return;
     }
 
@@ -755,7 +755,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 geminiRes = await generateGeminiContent(prompt);
             } catch (err) {
                 console.error("[Telegram Revision Error]:", err);
-                await sendTelegramMessage(chatId, "❌ Gagal memproses revisi dengan AI. Silakan coba lagi.", messageId);
+                await sendTelegramMessage(chatId, "âŒ Gagal memproses revisi dengan AI. Silakan coba lagi.", messageId);
                 return;
             }
 
@@ -831,21 +831,21 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
 
                 await db.$transaction(ops);
 
-                let replyMsg = `✏️ <b>Transfer Berhasil Direvisi!</b>\n\n` +
-                    `📤 <b>Keluar:</b> <code>${formatRupiah(newAmount)}</code> (${newFrom})\n` +
-                    `📥 <b>Masuk:</b> <code>${formatRupiah(newAmount)}</code> (${newTo})\n`;
+                let replyMsg = `âœï¸ <b>Transfer Berhasil Direvisi!</b>\n\n` +
+                    `ðŸ“¤ <b>Keluar:</b> <code>${formatRupiah(newAmount)}</code> (${newFrom})\n` +
+                    `ðŸ“¥ <b>Masuk:</b> <code>${formatRupiah(newAmount)}</code> (${newTo})\n`;
 
                 if (newAdminFee > 0) {
-                    replyMsg += `💸 <b>Biaya Admin:</b> <code>${formatRupiah(newAdminFee)}</code> (${newFrom})\n` +
-                        `💳 <b>Total Terpotong:</b> <code>${formatRupiah(newAmount + newAdminFee)}</code>\n`;
+                    replyMsg += `ðŸ’¸ <b>Biaya Admin:</b> <code>${formatRupiah(newAdminFee)}</code> (${newFrom})\n` +
+                        `ðŸ’³ <b>Total Terpotong:</b> <code>${formatRupiah(newAmount + newAdminFee)}</code>\n`;
                 }
-                replyMsg += `📅 <b>Tanggal:</b> ${formatTanggalIndo(newDate)}\n\n` +
-                    `✅ <i>Saldo dan riwayat transfer telah disesuaikan di Budgetly.</i>`;
+                replyMsg += `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(newDate)}\n\n` +
+                    `âœ… <i>Saldo dan riwayat transfer telah disesuaikan di Budgetly.</i>`;
 
                 await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
                 return;
             } catch {
-                await sendTelegramMessage(chatId, "⚠️ Gagal membaca format revisi. Coba contoh: <i>'/revisi 75rb'</i> atau <i>'/revisi dari BCA ke GoPay 50rb'</i>", messageId);
+                await sendTelegramMessage(chatId, "âš ï¸ Gagal membaca format revisi. Coba contoh: <i>'/revisi 75rb'</i> atau <i>'/revisi dari BCA ke GoPay 50rb'</i>", messageId);
                 return;
             }
         }
@@ -894,7 +894,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
         geminiRes = await generateGeminiContent(prompt);
     } catch (err) {
         console.error("[Telegram Revision Error]:", err);
-        await sendTelegramMessage(chatId, "❌ Gagal memproses revisi dengan AI. Silakan coba lagi.", messageId);
+        await sendTelegramMessage(chatId, "âŒ Gagal memproses revisi dengan AI. Silakan coba lagi.", messageId);
         return;
     }
 
@@ -929,18 +929,18 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
         const accChanged = (lastTx.account || "Lainnya") !== (updatedTx.account || "Lainnya");
         const typeChanged = lastTx.type !== updatedTx.type;
 
-        const replyMsg = `✏️ <b>Transaksi Berhasil Direvisi!</b>\n\n` +
-            `📝 <b>Keterangan:</b> ${updatedTx.description}${descChanged ? ` <i>(sebelumnya: "${lastTx.description}")</i>` : ""}\n` +
-            `💰 <b>Nominal:</b> <code>${formatRupiah(updatedTx.amount)}</code>${amountChanged ? ` <i>(sebelumnya: ${formatRupiah(lastTx.amount)})</i>` : ""}\n` +
-            `🏷️ <b>Tipe:</b> ${updatedTx.type === "income" ? "🟢 Pemasukan" : "🔴 Pengeluaran"}${typeChanged ? ` <i>(diubah dari ${lastTx.type === "income" ? "Pemasukan" : "Pengeluaran"})</i>` : ""}\n` +
-            `🏦 <b>Akun:</b> ${updatedTx.account || "Lainnya"}${accChanged ? ` <i>(sebelumnya: ${lastTx.account || "Lainnya"})</i>` : ""}\n` +
-            `📁 <b>Kategori:</b> ${updatedTx.category || "Lainnya"}\n` +
-            `📅 <b>Tanggal:</b> ${formatTanggalIndo(new Date(updatedTx.date))}\n\n` +
-            `✅ <i>Catatan di dashboard Budgetly Anda sudah otomatis terupdate.</i>`;
+        const replyMsg = `âœï¸ <b>Transaksi Berhasil Direvisi!</b>\n\n` +
+            `ðŸ“ <b>Keterangan:</b> ${updatedTx.description}${descChanged ? ` <i>(sebelumnya: "${lastTx.description}")</i>` : ""}\n` +
+            `ðŸ’° <b>Nominal:</b> <code>${formatRupiah(updatedTx.amount)}</code>${amountChanged ? ` <i>(sebelumnya: ${formatRupiah(lastTx.amount)})</i>` : ""}\n` +
+            `ðŸ·ï¸ <b>Tipe:</b> ${updatedTx.type === "income" ? "ðŸŸ¢ Pemasukan" : "ðŸ”´ Pengeluaran"}${typeChanged ? ` <i>(diubah dari ${lastTx.type === "income" ? "Pemasukan" : "Pengeluaran"})</i>` : ""}\n` +
+            `ðŸ¦ <b>Akun:</b> ${updatedTx.account || "Lainnya"}${accChanged ? ` <i>(sebelumnya: ${lastTx.account || "Lainnya"})</i>` : ""}\n` +
+            `ðŸ“ <b>Kategori:</b> ${updatedTx.category || "Lainnya"}\n` +
+            `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(new Date(updatedTx.date))}\n\n` +
+            `âœ… <i>Catatan di dashboard Budgetly Anda sudah otomatis terupdate.</i>`;
 
         await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
     } catch {
-        await sendTelegramMessage(chatId, "⚠️ Format revisi tidak dapat dipahami. Coba contoh: <i>'/revisi 35rb'</i> atau <i>'/revisi pake Mandiri'</i>", messageId);
+        await sendTelegramMessage(chatId, "âš ï¸ Format revisi tidak dapat dipahami. Coba contoh: <i>'/revisi 35rb'</i> atau <i>'/revisi pake Mandiri'</i>", messageId);
     }
 }
 
@@ -949,15 +949,14 @@ export async function GET(req: NextRequest) {
     // Benchmark: /api/telegram/webhook?bench=1 -> uji kecepatan & error tiap model
     if (req.nextUrl.searchParams.get("bench") && GEMINI_API_KEY) {
         const tests: { model: string; thinking0?: boolean }[] = [
-            { model: "gemini-2.5-flash", thinking0: true },
-            { model: "gemini-2.5-flash" },
-            { model: "gemini-2.5-flash-lite", thinking0: true },
-            { model: "gemini-flash-latest" },
-            { model: "gemini-3.5-flash" },
+            { model: "gemini-3.5-flash-lite" },
+            { model: "gemini-3.1-flash-lite" },
+            { model: "gemini-flash-lite-latest" },
+            { model: "gemini-3.6-flash" },
+            { model: "gemini-3.7-flash" },
             { model: "gemini-3.8-flash" },
-            { model: "gemini-4-hydrogen" },
-        ];
-        const results = await Promise.all(tests.map(async (t) => {
+            { model: "gemma-4-26b-a4b-it" },
+        ];        const results = await Promise.all(tests.map(async (t) => {
             const start = Date.now();
             try {
                 const r = await fetch(
@@ -1042,7 +1041,7 @@ export async function POST(req: NextRequest) {
 
             const activeClerkUserId = await getLinkedClerkUserId(senderId);
             if (!activeClerkUserId) {
-                await sendTelegramMessage(chatId, "⚠️ Akun Telegram Anda belum terhubung. Silakan login dengan mengirimkan User ID Budgetly Anda.");
+                await sendTelegramMessage(chatId, "âš ï¸ Akun Telegram Anda belum terhubung. Silakan login dengan mengirimkan User ID Budgetly Anda.");
                 return NextResponse.json({ ok: true });
             }
 
@@ -1095,24 +1094,24 @@ export async function POST(req: NextRequest) {
             const success = await linkTelegramUser(senderId, pairingClerkId, senderUsername);
 
             if (success) {
-                const welcomeMsg = `🎉 <b>Akun Berhasil Dihubungkan!</b>
+                const welcomeMsg = `ðŸŽ‰ <b>Akun Berhasil Dihubungkan!</b>
 
 Halo <b>${senderUsername || "Teman"}</b>, akun Telegram Anda sekarang telah tersambung dengan Budgetly:
-👤 <b>User ID:</b> <code>${pairingClerkId}</code>
+ðŸ‘¤ <b>User ID:</b> <code>${pairingClerkId}</code>
 
 Sekarang Anda bisa langsung mencatat keuangan:
-• <b>Catat Pengeluaran:</b> <i>"makan bakso 25rb pake bca"</i>
-• <b>Catat Pemasukan:</b> <i>"gaji 10jt masuk mandiri"</i>
-• <b>Transfer:</b> <i>"tf ke gopay dari jago 50rb"</i>
-• <b>Tanggal Lampau:</b> <i>"kemarin beli bensin 35k tunai"</i>
-• <b>Kirim Foto:</b> Screenshot struk / bukti transfer / QRIS
-• <b>Revisi Transaksi:</b> <i>"/revisi"</i> jika salah ketik
+â€¢ <b>Catat Pengeluaran:</b> <i>"makan bakso 25rb pake bca"</i>
+â€¢ <b>Catat Pemasukan:</b> <i>"gaji 10jt masuk mandiri"</i>
+â€¢ <b>Transfer:</b> <i>"tf ke gopay dari jago 50rb"</i>
+â€¢ <b>Tanggal Lampau:</b> <i>"kemarin beli bensin 35k tunai"</i>
+â€¢ <b>Kirim Foto:</b> Screenshot struk / bukti transfer / QRIS
+â€¢ <b>Revisi Transaksi:</b> <i>"/revisi"</i> jika salah ketik
 
 Ketik <b>'/'</b> atau tombol menu di bawah untuk melihat pilihan perintah!`;
                 await sendTelegramMessage(chatId, welcomeMsg, messageId, MAIN_MENU_KEYBOARD);
                 return NextResponse.json({ ok: true });
             } else {
-                await sendTelegramMessage(chatId, "❌ Gagal menghubungkan akun. Silakan coba lagi sebentar lagi.", messageId);
+                await sendTelegramMessage(chatId, "âŒ Gagal menghubungkan akun. Silakan coba lagi sebentar lagi.", messageId);
                 return NextResponse.json({ ok: true });
             }
         }
@@ -1122,7 +1121,7 @@ Ketik <b>'/'</b> atau tombol menu di bawah untuk melihat pilihan perintah!`;
             await unlinkTelegramUser(senderId);
             await sendTelegramMessage(
                 chatId,
-                "👋 <b>Koneksi Akun Berhasil Diputuskan.</b>\n\nUntuk menghubungkan kembali atau mengganti akun, kirimkan User ID Budgetly Anda yang baru.",
+                "ðŸ‘‹ <b>Koneksi Akun Berhasil Diputuskan.</b>\n\nUntuk menghubungkan kembali atau mengganti akun, kirimkan User ID Budgetly Anda yang baru.",
                 messageId
             );
             return NextResponse.json({ ok: true });
@@ -1140,20 +1139,20 @@ Ketik <b>'/'</b> atau tombol menu di bawah untuk melihat pilihan perintah!`;
 
         // Jika BELUM terhubung, tampilkan panduan login
         if (!activeClerkUserId) {
-            const needLoginMsg = `👋 <b>Selamat Datang di Budgetly Assistant Bot!</b>
+            const needLoginMsg = `ðŸ‘‹ <b>Selamat Datang di Budgetly Assistant Bot!</b>
 
 Bot ini dapat membantu Anda mencatat keuangan secara otomatis ke dashboard Budgetly Anda.
 
-🔐 <b>Langkah Mudah Menghubungkan Akun:</b>
+ðŸ” <b>Langkah Mudah Menghubungkan Akun:</b>
 
-1️⃣ Buka website <b>Budgetly</b> di browser Anda.
-2️⃣ Di pojok kanan atas, klik tombol <b>"Bot Telegram"</b>.
-3️⃣ Klik tombol <b>"Salin ID"</b> untuk menyalin User ID Anda.
-4️⃣ Kirim User ID tersebut ke sini, contoh:
+1ï¸âƒ£ Buka website <b>Budgetly</b> di browser Anda.
+2ï¸âƒ£ Di pojok kanan atas, klik tombol <b>"Bot Telegram"</b>.
+3ï¸âƒ£ Klik tombol <b>"Salin ID"</b> untuk menyalin User ID Anda.
+4ï¸âƒ£ Kirim User ID tersebut ke sini, contoh:
 <code>/login user_2xxxxxxxxxxxxxxx</code>
 <i>(atau langsung kirim User ID-nya saja)</i>
 
-✨ <i>Cukup hubungkan 1 kali saja. Akun Anda akan tersimpan secara permanen dan tidak perlu login lagi di masa mendatang!</i>`;
+âœ¨ <i>Cukup hubungkan 1 kali saja. Akun Anda akan tersimpan secara permanen dan tidak perlu login lagi di masa mendatang!</i>`;
 
             await sendTelegramMessage(chatId, needLoginMsg, messageId);
             return NextResponse.json({ ok: true });
@@ -1234,7 +1233,7 @@ Bot ini dapat membantu Anda mencatat keuangan secara otomatis ke dashboard Budge
             const fileJson = await fileRes.json();
 
             if (!fileJson.ok || !fileJson.result?.file_path) {
-                await sendTelegramMessage(chatId, "❌ Gagal mengunduh gambar dari Telegram. Coba kirim ulang.", messageId);
+                await sendTelegramMessage(chatId, "âŒ Gagal mengunduh gambar dari Telegram. Coba kirim ulang.", messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1284,7 +1283,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             } catch (err: unknown) {
                 console.error("[Telegram] Gemini Vision Error:", err);
                 const errMsg = err instanceof Error ? err.message : "Error";
-                await sendTelegramMessage(chatId, `❌ Gagal memproses gambar dengan AI: ${errMsg}`, messageId);
+                await sendTelegramMessage(chatId, `âŒ Gagal memproses gambar dengan AI: ${errMsg}`, messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1297,12 +1296,12 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             try {
                 parsedData = JSON.parse(cleanedJson) as GeminiReceiptResult;
             } catch {
-                await sendTelegramMessage(chatId, "⚠️ Gambar tidak terbaca dengan jelas sebagai bukti transaksi.", messageId);
+                await sendTelegramMessage(chatId, "âš ï¸ Gambar tidak terbaca dengan jelas sebagai bukti transaksi.", messageId);
                 return NextResponse.json({ ok: true });
             }
 
             if (parsedData.error) {
-                await sendTelegramMessage(chatId, `⚠️ ${parsedData.error}`, messageId);
+                await sendTelegramMessage(chatId, `âš ï¸ ${parsedData.error}`, messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1310,7 +1309,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             const amount = Number(parsedData.amount) || 0;
 
             if (amount <= 0) {
-                await sendTelegramMessage(chatId, "⚠️ Nominal transaksi pada gambar tidak terdeteksi atau 0.", messageId);
+                await sendTelegramMessage(chatId, "âš ï¸ Nominal transaksi pada gambar tidak terdeteksi atau 0.", messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1344,12 +1343,12 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                     }),
                 ]);
 
-                const replyMsg = `✅ <b>Transfer Berhasil Dicatat dari Bukti Struk!</b>\n\n` +
-                    `📤 <b>Keluar:</b> <code>${formatRupiah(amount)}</code> (${fromAcc})\n` +
-                    `📥 <b>Masuk:</b> <code>${formatRupiah(amount)}</code> (${toAcc})\n` +
-                    `📁 <b>Kategori:</b> Top Up & Tabungan\n` +
-                    `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                    `💡 <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
+                const replyMsg = `âœ… <b>Transfer Berhasil Dicatat dari Bukti Struk!</b>\n\n` +
+                    `ðŸ“¤ <b>Keluar:</b> <code>${formatRupiah(amount)}</code> (${fromAcc})\n` +
+                    `ðŸ“¥ <b>Masuk:</b> <code>${formatRupiah(amount)}</code> (${toAcc})\n` +
+                    `ðŸ“ <b>Kategori:</b> Top Up & Tabungan\n` +
+                    `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
+                    `ðŸ’¡ <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
 
                 await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
                 return NextResponse.json({ ok: true });
@@ -1373,13 +1372,13 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 },
             });
 
-            const replyMsg = `${type === "expense" ? "💸 <b>Pengeluaran Berhasil Dicatat dari Bukti/QRIS!</b>" : "🎉 <b>Pemasukan Berhasil Dicatat!</b>"}\n\n` +
-                `📝 <b>Keterangan:</b> ${description}\n` +
-                `💰 <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n` +
-                `🏦 <b>Akun:</b> ${account}\n` +
-                `📁 <b>Kategori:</b> ${category}\n` +
-                `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                `💡 <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
+            const replyMsg = `${type === "expense" ? "ðŸ’¸ <b>Pengeluaran Berhasil Dicatat dari Bukti/QRIS!</b>" : "ðŸŽ‰ <b>Pemasukan Berhasil Dicatat!</b>"}\n\n` +
+                `ðŸ“ <b>Keterangan:</b> ${description}\n` +
+                `ðŸ’° <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n` +
+                `ðŸ¦ <b>Akun:</b> ${account}\n` +
+                `ðŸ“ <b>Kategori:</b> ${category}\n` +
+                `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
+                `ðŸ’¡ <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
 
             await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
             return NextResponse.json({ ok: true });
@@ -1504,7 +1503,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             } catch (err: unknown) {
                 console.error("[Telegram] Gemini Text Error:", err);
                 const errMsg = err instanceof Error ? err.message : "Error";
-                await sendTelegramMessage(chatId, `❌ Gagal memproses pesan: ${errMsg}`, messageId);
+                await sendTelegramMessage(chatId, `âŒ Gagal memproses pesan: ${errMsg}`, messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1517,7 +1516,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             try {
                 parsed = JSON.parse(cleanedJson) as GeminiTextResult;
             } catch {
-                await sendTelegramMessage(chatId, "⚠️ Maaf, saya tidak dapat memahami format transaksi tersebut. Coba contoh: <i>'kemarin makan bakso 25rb pake bca'</i> atau <i>'tf ke gopay dari jago 50rb'</i>", messageId);
+                await sendTelegramMessage(chatId, "âš ï¸ Maaf, saya tidak dapat memahami format transaksi tersebut. Coba contoh: <i>'kemarin makan bakso 25rb pake bca'</i> atau <i>'tf ke gopay dari jago 50rb'</i>", messageId);
                 return NextResponse.json({ ok: true });
             }
 
@@ -1549,7 +1548,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 const toAccount = parsed.toAccount && ACCOUNT_OPTIONS.includes(parsed.toAccount) ? parsed.toAccount : (parsed.toAccount || "Lainnya");
 
                 if (amount <= 0) {
-                    await sendTelegramMessage(chatId, "⚠️ Nominal transfer tidak boleh 0.", messageId);
+                    await sendTelegramMessage(chatId, "âš ï¸ Nominal transfer tidak boleh 0.", messageId);
                     return NextResponse.json({ ok: true });
                 }
 
@@ -1596,17 +1595,17 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
 
                 await db.$transaction(transferOps);
 
-                let replyMsg = `✅ <b>Transfer Berhasil Dicatat!</b>\n\n` +
-                    `📤 <b>Keluar:</b> <code>${formatRupiah(amount)}</code> dari <b>${fromAccount}</b>\n` +
-                    `📥 <b>Masuk:</b> <code>${formatRupiah(amount)}</code> ke <b>${toAccount}</b>\n`;
+                let replyMsg = `âœ… <b>Transfer Berhasil Dicatat!</b>\n\n` +
+                    `ðŸ“¤ <b>Keluar:</b> <code>${formatRupiah(amount)}</code> dari <b>${fromAccount}</b>\n` +
+                    `ðŸ“¥ <b>Masuk:</b> <code>${formatRupiah(amount)}</code> ke <b>${toAccount}</b>\n`;
 
                 if (adminFee > 0) {
-                    replyMsg += `💸 <b>Biaya Admin:</b> <code>${formatRupiah(adminFee)}</code> <i>(terpotong dari ${fromAccount})</i>\n` +
-                        `💳 <b>Total Terpotong dari ${fromAccount}:</b> <code>${formatRupiah(amount + adminFee)}</code>\n`;
+                    replyMsg += `ðŸ’¸ <b>Biaya Admin:</b> <code>${formatRupiah(adminFee)}</code> <i>(terpotong dari ${fromAccount})</i>\n` +
+                        `ðŸ’³ <b>Total Terpotong dari ${fromAccount}:</b> <code>${formatRupiah(amount + adminFee)}</code>\n`;
                 }
-                replyMsg += `📁 <b>Kategori:</b> Top Up & Tabungan\n` +
-                    `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                    `💡 <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
+                replyMsg += `ðŸ“ <b>Kategori:</b> Top Up & Tabungan\n` +
+                    `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
+                    `ðŸ’¡ <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
 
                 await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
                 return NextResponse.json({ ok: true });
@@ -1616,7 +1615,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             if (parsed.action === "investment") {
                 const amount = Number(parsed.amount) || 0;
                 if (amount <= 0) {
-                    await sendTelegramMessage(chatId, "⚠️ Nominal investasi tidak boleh 0.", messageId);
+                    await sendTelegramMessage(chatId, "âš ï¸ Nominal investasi tidak boleh 0.", messageId);
                     return NextResponse.json({ ok: true });
                 }
 
@@ -1654,29 +1653,29 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                     });
                 }
 
-                let replyMsg = `📈 <b>Portofolio Investasi Berhasil Dicatat!</b>\n\n` +
-                    `🏷️ <b>Aset / Produk:</b> <b>${name}</b>\n` +
-                    `🏢 <b>Platform:</b> ${platform}\n` +
-                    `📊 <b>Tipe:</b> ${type}\n` +
-                    `💰 <b>Nilai Investasi:</b> <code>${formatRupiah(amount)}</code>\n`;
+                let replyMsg = `ðŸ“ˆ <b>Portofolio Investasi Berhasil Dicatat!</b>\n\n` +
+                    `ðŸ·ï¸ <b>Aset / Produk:</b> <b>${name}</b>\n` +
+                    `ðŸ¢ <b>Platform:</b> ${platform}\n` +
+                    `ðŸ“Š <b>Tipe:</b> ${type}\n` +
+                    `ðŸ’° <b>Nilai Investasi:</b> <code>${formatRupiah(amount)}</code>\n`;
 
                 if (units) {
-                    replyMsg += `📦 <b>Jumlah Unit:</b> ${units}\n`;
+                    replyMsg += `ðŸ“¦ <b>Jumlah Unit:</b> ${units}\n`;
                 }
                 if (fundingAccount) {
-                    replyMsg += `🏦 <b>Sumber Dana:</b> Terpotong dari <b>${fundingAccount}</b> (Kategori: Investasi & Saham)\n`;
+                    replyMsg += `ðŸ¦ <b>Sumber Dana:</b> Terpotong dari <b>${fundingAccount}</b> (Kategori: Investasi & Saham)\n`;
                 }
-                replyMsg += `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                    `✅ <i>Portofolio telah tersimpan ke Budgetly. Ketik /investasi untuk melihat daftar aset Anda.</i>`;
+                replyMsg += `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
+                    `âœ… <i>Portofolio telah tersimpan ke Budgetly. Ketik /investasi untuk melihat daftar aset Anda.</i>`;
 
                 const invKeyboard = {
                     inline_keyboard: [
                         [
-                            { text: "📈 Cek Portofolio", callback_data: "cmd_investasi" },
-                            { text: "💳 Cek Saldo", callback_data: "cmd_saldo" }
+                            { text: "ðŸ“ˆ Cek Portofolio", callback_data: "cmd_investasi" },
+                            { text: "ðŸ’³ Cek Saldo", callback_data: "cmd_saldo" }
                         ],
                         [
-                            { text: "📋 Menu Utama", callback_data: "cmd_menu" }
+                            { text: "ðŸ“‹ Menu Utama", callback_data: "cmd_menu" }
                         ]
                     ]
                 };
@@ -1689,7 +1688,7 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
             if (parsed.action === "single") {
                 const amount = Number(parsed.amount) || 0;
                 if (amount <= 0) {
-                    await sendTelegramMessage(chatId, "⚠️ Nominal transaksi tidak boleh 0.", messageId);
+                    await sendTelegramMessage(chatId, "âš ï¸ Nominal transaksi tidak boleh 0.", messageId);
                     return NextResponse.json({ ok: true });
                 }
 
@@ -1710,13 +1709,13 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                     },
                 });
 
-                const replyMsg = `${type === "income" ? "🎉 <b>Pemasukan Berhasil Dicatat!</b>" : "✅ <b>Pengeluaran Berhasil Dicatat!</b>"}\n\n` +
-                    `📝 <b>Keterangan:</b> ${description}\n` +
-                    `💰 <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n` +
-                    `🏦 <b>Akun:</b> ${account}\n` +
-                    `📁 <b>Kategori:</b> ${category}\n` +
-                    `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                    `💡 <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
+                const replyMsg = `${type === "income" ? "ðŸŽ‰ <b>Pemasukan Berhasil Dicatat!</b>" : "âœ… <b>Pengeluaran Berhasil Dicatat!</b>"}\n\n` +
+                    `ðŸ“ <b>Keterangan:</b> ${description}\n` +
+                    `ðŸ’° <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n` +
+                    `ðŸ¦ <b>Akun:</b> ${account}\n` +
+                    `ðŸ“ <b>Kategori:</b> ${category}\n` +
+                    `ðŸ“… <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
+                    `ðŸ’¡ <i>Salah ketik? Ketik /revisi untuk perbaiki atau membatalkan.</i>`;
 
                 await sendTelegramMessage(chatId, replyMsg, messageId, QUICK_REVISI_KEYBOARD);
                 return NextResponse.json({ ok: true });
@@ -1729,3 +1728,4 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
         return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
     }
 }
+
