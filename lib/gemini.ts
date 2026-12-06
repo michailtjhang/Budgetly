@@ -1,4 +1,4 @@
-﻿import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
@@ -6,8 +6,11 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 export const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 export const genAIv2 = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
-// Model yang dipakai: gemini-4-hydrogen (utama) dengan fallback gemini-3.8-flash.
-const MODELS = ["gemini-3.8-flash", "gemini-3.8-flash-lite", "gemini-4-hydrogen"];
+// Bisa di-override lewat env GEMINI_MODELS="modelA,modelB" tanpa ubah kode
+const MODELS = (process.env.GEMINI_MODELS || "gemini-3.8-flash,gemini-4-hydrogen")
+    .split(",")
+    .map((m) => m.trim().replace(/^models\//, ""))
+    .filter(Boolean);
 const HYDROGEN_TIMEOUT_MS = 10000;
 const FLASH_TIMEOUT_MS = 15000;
 const TOTAL_BUDGET_MS = 40000; // harus < maxDuration webhook (60s)
@@ -67,7 +70,7 @@ export type GenerateContentInput = Parameters<
  * Panggil Gemini (cepat): thinking rendah, tanpa google_search, output JSON.
  * Urutan: gemini-4-hydrogen -> gemini-3.8-flash.
  */
-const RETRYABLE = /503|429|overloaded|high demand|unavailable|fetch failed|ECONNRESET|500/i;
+const RETRYABLE = /\b503\b|\b429\b|overloaded|high demand|unavailable|fetch failed|ECONNRESET|\b500\b/i;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function callModel(modelName: string, contents: GenerateContentInput | string): Promise<string> {
@@ -138,7 +141,7 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
     // Putaran terakhir: semua model sibuk -> tunggu sebentar lalu coba sekali lagi
     if (Date.now() - startedAt > TOTAL_BUDGET_MS - 15000) throw lastError || new Error("Gemini timeout");
     await sleep(1000);
-    for (const modelName of MODELS.slice(0, 2)) {
+    for (const modelName of MODELS.slice(0, 1)) {
         try {
             const text = await callModel(modelName, contents);
             cachedGeminiModel = modelName;
@@ -150,6 +153,7 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
 
     throw lastError || new Error("Semua kandidat model Gemini gagal dieksekusi.");
 }
+
 
 
 

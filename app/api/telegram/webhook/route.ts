@@ -950,7 +950,19 @@ export async function GET() {
     if (BOT_TOKEN) {
         commandsResult = await registerTelegramCommands();
     }
+    // Diagnostik: daftar model yang benar-benar tersedia untuk API key ini
+    let availableModels: string[] = [];
+    try {
+        if (GEMINI_API_KEY) {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200&key=${GEMINI_API_KEY}`);
+            const j = await r.json();
+            availableModels = (j.models || [])
+                .filter((m: { supportedGenerationMethods?: string[] }) => m.supportedGenerationMethods?.includes("generateContent"))
+                .map((m: { name: string }) => m.name.replace("models/", ""));
+        }
+    } catch { /* ignore */ }
     return NextResponse.json({
+        availableModels,
         status: "active",
         botConfigured: Boolean(BOT_TOKEN),
         geminiConfigured: Boolean(GEMINI_API_KEY),
