@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+﻿import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
@@ -7,7 +7,7 @@ export const genAI = new GoogleGenerativeAI(GEMINI_API_KEY);
 export const genAIv2 = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
 
 // Bisa di-override lewat env GEMINI_MODELS="modelA,modelB" tanpa ubah kode
-const MODELS = (process.env.GEMINI_MODELS || "gemini-3.8-flash,gemini-4-hydrogen")
+const MODELS = (process.env.GEMINI_MODELS || "gemini-2.5-flash,gemini-3.8-flash,gemini-4-hydrogen")
     .split(",")
     .map((m) => m.trim().replace(/^models\//, ""))
     .filter(Boolean);
@@ -92,7 +92,12 @@ async function callModel(modelName: string, contents: GenerateContentInput | str
 
     const model = genAI.getGenerativeModel({
         model: modelName,
-        generationConfig: { responseMimeType: "application/json", maxOutputTokens: 2048 },
+        generationConfig: {
+            responseMimeType: "application/json",
+            maxOutputTokens: 2048,
+            // Matikan thinking pada seri 2.5 agar respons cepat (1-2 detik)
+            ...(modelName.startsWith("gemini-2.5") ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        } as Record<string, unknown>,
     });
     const result = await withTimeout(
         model.generateContent(contents as GenerateContentInput),
@@ -153,6 +158,7 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
 
     throw lastError || new Error("Semua kandidat model Gemini gagal dieksekusi.");
 }
+
 
 
 
