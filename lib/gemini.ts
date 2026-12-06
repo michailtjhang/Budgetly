@@ -1,4 +1,4 @@
-﻿import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { GoogleGenAI } from "@google/genai";
 import type { Interactions } from "@google/genai";
 
@@ -126,7 +126,7 @@ export async function generateGeminiContent(contents: GenerateContentInput | str
                 return text;
             } catch (err: unknown) {
                 const errMsg = err instanceof Error ? err.message : String(err);
-                console.warn(`[Gemini] ${modelName} percobaan ${attempt} gagal: ${errMsg}`);
+                console.warn(`[Gemini] ${modelName} percobaan ${attempt} gagal: ${errMsg.slice(-300)}`);
                 lastError = err;
 
                 if (/404|not found|no longer available|not supported|403/.test(errMsg)) {

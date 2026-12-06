@@ -945,7 +945,45 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
 }
 
 // Endpoint GET untuk mengecek status webhook & mendaftarkan command otomatis
-export async function GET() {
+export async function GET(req: NextRequest) {
+    // Benchmark: /api/telegram/webhook?bench=1 -> uji kecepatan & error tiap model
+    if (req.nextUrl.searchParams.get("bench") && GEMINI_API_KEY) {
+        const tests: { model: string; thinking0?: boolean }[] = [
+            { model: "gemini-2.5-flash", thinking0: true },
+            { model: "gemini-2.5-flash" },
+            { model: "gemini-2.5-flash-lite", thinking0: true },
+            { model: "gemini-flash-latest" },
+            { model: "gemini-3.5-flash" },
+            { model: "gemini-3.8-flash" },
+            { model: "gemini-4-hydrogen" },
+        ];
+        const results = await Promise.all(tests.map(async (t) => {
+            const start = Date.now();
+            try {
+                const r = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${t.model}:generateContent?key=${GEMINI_API_KEY}`,
+                    {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        signal: AbortSignal.timeout(25000),
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: 'Balas JSON saja: {"ok":true}' }] }],
+                            generationConfig: {
+                                maxOutputTokens: 256,
+                                ...(t.thinking0 ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+                            },
+                        }),
+                    }
+                );
+                const txt = await r.text();
+                return { model: t.model, thinking0: !!t.thinking0, status: r.status, ms: Date.now() - start, snippet: txt.slice(0, 200) };
+            } catch (e) {
+                return { model: t.model, thinking0: !!t.thinking0, status: "ERR", ms: Date.now() - start, snippet: String(e).slice(0, 200) };
+            }
+        }));
+        return NextResponse.json({ results });
+    }
+
     let commandsResult = false;
     if (BOT_TOKEN) {
         commandsResult = await registerTelegramCommands();
