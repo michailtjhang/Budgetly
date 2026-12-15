@@ -36,6 +36,18 @@ body {
   -webkit-text-fill-color: transparent;
 }
 
+/* Recharts: tap di mobile memberi focus ring ke SVG (tampak hitam di dark mode) */
+.recharts-wrapper,
+.recharts-wrapper * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Tetap tampilkan ring untuk navigasi keyboard */
+.recharts-wrapper:focus:not(:focus-visible),
+.recharts-wrapper :focus:not(:focus-visible) {
+  outline: none;
+}
+
 /* Custom Animation for Marquee */
 @keyframes marquee {
   0% { transform: translateX(100vw); }

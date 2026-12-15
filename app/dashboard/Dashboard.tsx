@@ -94,7 +94,11 @@ export default function Dashboard() {
     const [isApp, setIsApp] = useState(false);
     useEffect(() => {
         const mq = window.matchMedia("(display-mode: standalone)");
-        const check = () => setIsApp(mq.matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
+        const check = () => {
+            const app = mq.matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+            setIsApp(app);
+            document.cookie = `budgetly_pwa=${app ? "1" : "0"}; path=/; max-age=31536000; samesite=lax`;
+        };
         check();
         mq.addEventListener("change", check);
         return () => mq.removeEventListener("change", check);
@@ -1191,7 +1195,7 @@ export default function Dashboard() {
                                     <History className="w-5 h-5 text-indigo-600" />
                                     Riwayat Transaksi
                                 </h3>
-                                <div className={`flex items-center gap-2 w-full lg:w-auto justify-start lg:justify-end ${isApp ? "overflow-x-auto flex-nowrap pb-2 -mx-1 px-1" : "flex-wrap"}`}>
+                                <div className="flex items-center gap-2 w-full lg:w-auto justify-start lg:justify-end flex-wrap">
                                     {/* Account Filter Dropdown (Searchable) */}
                                     <div className="relative shrink-0">
                                         <button
