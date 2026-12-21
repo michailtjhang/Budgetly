@@ -8,6 +8,7 @@ import {
     formatDateIndoShort,
     getDaysUntilMaturity,
     getTenorLabel,
+    isDepositPrincipalTransaction,
     normalizeDateUtc,
     normalizeTenorFromText,
 } from "@/lib/deposit";
@@ -532,14 +533,33 @@ async function handleShowDeposits(chatId: number | string, clerkUserId: string, 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
 }
 
+async function getHiddenDepositTxIds(clerkUserId: string): Promise<Set<number>> {
+    const ids = new Set<number>();
+    const deposits = await db.investment.findMany({
+        where: { userId: clerkUserId, type: "Deposito" },
+        select: { transactionId: true, payoutTransactionId: true },
+    });
+    for (const d of deposits) {
+        if (d.transactionId) ids.add(d.transactionId);
+        if (d.payoutTransactionId) ids.add(d.payoutTransactionId);
+    }
+    return ids;
+}
+
 // Tampilkan Riwayat 10 Transaksi
 async function handleShowHistory(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
-    const transactions = await db.transaction.findMany({
-        where: { userId: clerkUserId },
-        orderBy: { date: "desc" },
-        take: 10,
-    });
+    const [hiddenDepositTxIds, allRecent] = await Promise.all([
+        getHiddenDepositTxIds(clerkUserId),
+        db.transaction.findMany({
+            where: { userId: clerkUserId },
+            orderBy: { date: "desc" },
+            take: 50,
+        }),
+    ]);
+    const transactions = allRecent
+        .filter((t) => !isDepositPrincipalTransaction(t, hiddenDepositTxIds))
+        .slice(0, 10);
 
     if (transactions.length === 0) {
         await sendTelegramMessage(
@@ -619,12 +639,16 @@ async function handleShowRekap(chatId: number | string, clerkUserId: string, mes
     const now = new Date();
     const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    const transactions = await db.transaction.findMany({
-        where: {
-            userId: clerkUserId,
-            date: { gte: firstDayOfMonth },
-        },
-    });
+    const [hiddenDepositTxIds, rawTransactions] = await Promise.all([
+        getHiddenDepositTxIds(clerkUserId),
+        db.transaction.findMany({
+            where: {
+                userId: clerkUserId,
+                date: { gte: firstDayOfMonth },
+            },
+        }),
+    ]);
+    const transactions = rawTransactions.filter((t) => !isDepositPrincipalTransaction(t, hiddenDepositTxIds));
 
     let incomeTotal = 0;
     let expenseTotal = 0;
@@ -674,13 +698,22 @@ async function handleShowStatus(chatId: number | string, senderId: string, clerk
     }
 }
 
+async function findLastVisibleTransaction(clerkUserId: string) {
+    const [hiddenDepositTxIds, recent] = await Promise.all([
+        getHiddenDepositTxIds(clerkUserId),
+        db.transaction.findMany({
+            where: { userId: clerkUserId },
+            orderBy: { id: "desc" },
+            take: 25,
+        }),
+    ]);
+    return recent.find((t) => !isDepositPrincipalTransaction(t, hiddenDepositTxIds)) || null;
+}
+
 // Tampilkan Info Transaksi Terakhir & Panduan /revisi
 async function handleShowRevisiPrompt(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
-    const lastTx = await db.transaction.findFirst({
-        where: { userId: clerkUserId },
-        orderBy: { id: "desc" },
-    });
+    const lastTx = await findLastVisibleTransaction(clerkUserId);
 
     if (!lastTx) {
         await sendTelegramMessage(
@@ -738,10 +771,7 @@ async function handleDeleteTransaction(chatId: number | string, clerkUserId: str
         });
     }
     if (!targetTx) {
-        targetTx = await db.transaction.findFirst({
-            where: { userId: clerkUserId },
-            orderBy: { id: "desc" },
-        });
+        targetTx = await findLastVisibleTransaction(clerkUserId);
     }
 
     if (!targetTx) {
@@ -791,10 +821,7 @@ async function handleDeleteTransaction(chatId: number | string, clerkUserId: str
 async function handlePerformRevision(chatId: number | string, clerkUserId: string, revisionInstruction: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
 
-    const lastTx = await db.transaction.findFirst({
-        where: { userId: clerkUserId },
-        orderBy: { id: "desc" },
-    });
+    const lastTx = await findLastVisibleTransaction(clerkUserId);
 
     if (!lastTx) {
         await sendTelegramMessage(chatId, "⚠️ Belum ada transaksi yang dapat direvisi.", messageId);

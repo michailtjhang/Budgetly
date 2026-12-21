@@ -45,6 +45,7 @@ import {
     formatDateInput,
     getDaysUntilMaturity,
     getTenorLabel,
+    isDepositPrincipalTransaction,
 } from "@/lib/deposit";
 
 interface Transaction {
@@ -647,9 +648,23 @@ export default function Dashboard() {
         window.scrollTo({ top: 0, behavior: "smooth" });
     };
 
-    // Filter Logic: Filter by Month AND Type
+    // ID transaksi internal pokok deposito (potong & cair) -> tetap memotong saldo akun,
+    // tetapi disembunyikan dari Riwayat Transaksi & perhitungan bulanan.
+    const hiddenDepositTxIds = new Set<number>();
+    (investments || []).forEach((inv) => {
+        if (inv.type === "Deposito") {
+            if (inv.transactionId) hiddenDepositTxIds.add(inv.transactionId);
+            if (inv.payoutTransactionId) hiddenDepositTxIds.add(inv.payoutTransactionId);
+        }
+    });
+
+    // Filter Logic: Filter by Month (kecualikan transaksi internal pokok deposito)
     const filteredByMonth = (transactions || []).filter(t =>
-        t && t.date && typeof t.date === "string" && t.date.startsWith(selectedMonth)
+        t &&
+        t.date &&
+        typeof t.date === "string" &&
+        t.date.startsWith(selectedMonth) &&
+        !isDepositPrincipalTransaction(t, hiddenDepositTxIds)
     );
 
     // Calculate Summary based on MONTHLY data

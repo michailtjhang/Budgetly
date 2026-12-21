@@ -242,3 +242,20 @@ export function calculateDepositInterest(params: {
     };
 }
 
+/**
+ * Mengenali transaksi internal potong pokok / pencairan pokok deposito.
+ * Transaksi ini tetap memengaruhi saldo per akun, tetapi disembunyikan dari
+ * Riwayat Transaksi dan perhitungan Pemasukan/Pengeluaran bulanan.
+ * Catatan: transaksi bunga deposito (kategori "Bunga") TIDAK disembunyikan.
+ */
+export function isDepositPrincipalTransaction(
+    tx: { id: number; description: string; category?: string | null },
+    hiddenIds?: Set<number>
+): boolean {
+    if (hiddenIds && hiddenIds.has(tx.id)) return true;
+    return (
+        tx.category === "Investasi & Saham" &&
+        (tx.description.startsWith("Deposito ") || tx.description.startsWith("Pencairan Deposito "))
+    );
+}
+
