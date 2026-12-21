@@ -2,6 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { generateGeminiContent } from "@/lib/gemini";
+import {
+    calculateMaturityDate,
+    formatDateIndoShort,
+    getDaysUntilMaturity,
+    getTenorLabel,
+    normalizeDateUtc,
+    normalizeTenorFromText,
+} from "@/lib/deposit";
 
 export const maxDuration = 60; // Izinkan durasi hingga 60s untuk pemrosesan AI di serverless
 
@@ -29,6 +37,7 @@ const BOT_COMMANDS = [
     { command: "menu", description: "Buka menu & tombol pintasan" },
     { command: "revisi", description: "Revisi / batalkan transaksi terakhir" },
     { command: "saldo", description: "Cek saldo rekening & e-wallet" },
+    { command: "deposito", description: "Cek daftar deposito & tanggal cair" },
     { command: "investasi", description: "Cek portofolio investasi & saham" },
     { command: "rekap", description: "Rekap pengeluaran bulan ini" },
     { command: "riwayat", description: "Lihat 10 transaksi terakhir" },
@@ -40,18 +49,19 @@ const BOT_COMMANDS = [
 const MAIN_MENU_KEYBOARD = {
     inline_keyboard: [
         [
-            { text: "💳 Cek Saldo", callback_data: "cmd_saldo" },
+            { text: "🏦 Cek Deposito", callback_data: "cmd_deposito" },
             { text: "📈 Portofolio Investasi", callback_data: "cmd_investasi" }
         ],
         [
-            { text: "📊 Rekap Bulan Ini", callback_data: "cmd_rekap" },
-            { text: "📜 10 Riwayat", callback_data: "cmd_riwayat" }
+            { text: "💳 Cek Saldo", callback_data: "cmd_saldo" },
+            { text: "📊 Rekap Bulan Ini", callback_data: "cmd_rekap" }
         ],
         [
-            { text: "✏️ Revisi Terakhir", callback_data: "cmd_revisi" },
-            { text: "❓ Panduan & Bantuan", callback_data: "cmd_bantuan" }
+            { text: "📜 10 Riwayat", callback_data: "cmd_riwayat" },
+            { text: "✏️ Revisi Terakhir", callback_data: "cmd_revisi" }
         ],
         [
+            { text: "❓ Panduan & Bantuan", callback_data: "cmd_bantuan" },
             { text: "👤 Status Akun", callback_data: "cmd_status" }
         ]
     ]
@@ -67,8 +77,9 @@ const QUICK_REVISI_KEYBOARD = {
 };
 
 const INVESTMENT_PLATFORMS = [
+    "Jago", "Bank Saqu", "Krom Bank", "SeaBank", "Superbank", "blu by BCA", "Neo Bank", "Allo Bank",
     "Bibit", "Stockbit", "Ajaib", "Pluang", "Bareksa", "Indodax",
-    "TokoCrypto", "Emas", "Deposito", "Visa Jago", "BCA", "Mandiri", "BRI", "Lainnya"
+    "TokoCrypto", "Emas", "Deposito", "Visa Jago", "BCA", "Mandiri", "BRI", "BNI", "Permata", "Lainnya"
 ];
 
 const INVESTMENT_TYPES = [
@@ -106,6 +117,8 @@ interface GeminiTextResult {
     investmentUnits?: number;
     fundingAccount?: string;
     note?: string;
+    startDate?: string;
+    tenor?: string;
 }
 
 function formatRupiah(amount: number): string {
@@ -413,12 +426,73 @@ async function handleShowInvestments(chatId: number | string, clerkUserId: strin
     let msg = `📈 <b>Portofolio Investasi Anda (${investments.length} Aset):</b>\n\n`;
     for (const inv of investments) {
         msg += `• <b>${inv.name}</b> (${inv.platform})\n`;
-        msg += `   🏷️ <i>${inv.type}</i>${inv.units ? ` • <b>${inv.units} unit</b>` : ""}\n`;
-        msg += `   💰 <b>Nilai:</b> <code>${formatRupiah(inv.amount)}</code>\n\n`;
+        msg += `   🏷️ <i>${inv.type}</i>${inv.units ? ` • <b>${inv.units} unit</b>` : ""}${inv.tenor ? ` • ⏳ <b>${getTenorLabel(inv.tenor)}</b>` : ""}\n`;
+        msg += `   💰 <b>Nilai:</b> <code>${formatRupiah(inv.amount)}</code>\n`;
+        if (inv.type === "Deposito" && inv.maturityDate) {
+            const days = getDaysUntilMaturity(inv.maturityDate);
+            const statusText = days === null
+                ? ""
+                : days === 0
+                    ? "🟢 Cair hari ini!"
+                    : days === 1
+                        ? "🟡 Cair besok!"
+                        : days > 0
+                            ? `${days} hari lagi`
+                            : "Sudah cair";
+            msg += `   🎯 <b>Cair:</b> ${formatDateIndoShort(inv.maturityDate)}${statusText ? ` <i>(${statusText})</i>` : ""}\n`;
+        }
+        msg += `\n`;
     }
     msg += `━━━━━━━━━━━━━━━━━━━\n`;
     msg += `📊 <b>Total Nilai Portofolio:</b> <code>${formatRupiah(totalPortfolio)}</code>\n\n`;
-    msg += `💡 <i>Catat investasi baru kapan saja dengan mengetik misal: "beli saham bbca 1jt di stockbit"</i>`;
+    msg += `💡 <i>Ketik /deposito untuk melihat daftar deposito & jatuh tempo.</i>`;
+
+    await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
+}
+
+// Tampilkan Daftar Deposito Bank Digital & Jadwal Cair
+async function handleShowDeposits(chatId: number | string, clerkUserId: string, messageId?: number) {
+    await sendChatAction(chatId, "typing");
+    const deposits = await db.investment.findMany({
+        where: { userId: clerkUserId, type: "Deposito" },
+        orderBy: [{ maturityDate: "asc" }, { createdAt: "desc" }],
+    });
+
+    if (deposits.length === 0) {
+        const emptyMsg = `🏦 <b>Deposito Bank Digital</b>\n\n` +
+            `Belum ada deposito yang tercatat.\n\n` +
+            `💡 <b>Contoh Catat Deposito via Chat:</b>\n` +
+            `• <i>"deposito jago 5jt tenor 3 bulan"</i>\n` +
+            `• <i>"deposit bank saqu 2jt 1 bulan mulai kemarin"</i>\n` +
+            `• <i>"deposito krom bank 10jt 6 bulan dari 2026-10-01"</i>\n` +
+            `• <i>"deposito seabank 1jt 14 hari"</i>\n\n` +
+            `Atau atur langsung di tab <b>Investasi</b> di aplikasi Budgetly!`;
+        await sendTelegramMessage(chatId, emptyMsg, messageId, MAIN_MENU_KEYBOARD);
+        return;
+    }
+
+    const totalDeposits = deposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    let msg = `🏦 <b>Daftar Deposito Anda (${deposits.length}):</b>\n\n`;
+    for (const d of deposits) {
+        const days = getDaysUntilMaturity(d.maturityDate);
+        let badge = "⚪ Belum diatur tanggal";
+        if (days !== null) {
+            if (days < 0) badge = `✅ Sudah cair (${Math.abs(days)} hr lalu)`;
+            else if (days === 0) badge = "🟢 <b>CAIR HARI INI!</b>";
+            else if (days === 1) badge = "🟡 <b>Cair besok!</b>";
+            else if (days <= 3) badge = `🟠 Cair ${days} hari lagi`;
+            else badge = `⏳ Cair ${days} hari lagi`;
+        }
+        msg += `• <b>${d.name}</b> — <b>${d.platform}</b>\n`;
+        msg += `   💰 <code>${formatRupiah(d.amount)}</code>${d.tenor ? ` • ${getTenorLabel(d.tenor)}` : ""}\n`;
+        if (d.startDate && d.maturityDate) {
+            msg += `   📅 ${formatDateIndoShort(d.startDate)} → <b>${formatDateIndoShort(d.maturityDate)}</b>\n`;
+        }
+        msg += `   ${badge}\n\n`;
+    }
+    msg += `━━━━━━━━━━━━━━━━━━━\n`;
+    msg += `💵 <b>Total Deposito:</b> <code>${formatRupiah(totalDeposits)}</code>\n`;
+    msg += `🔔 <i>Notifikasi otomatis dikirim H-3, H-1, dan hari-H pencairan.</i>`;
 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
 }
@@ -998,6 +1072,8 @@ export async function POST(req: NextRequest) {
 
             if (data === "cmd_saldo") {
                 await handleShowSaldo(chatId, activeClerkUserId);
+            } else if (data === "cmd_deposito") {
+                await handleShowDeposits(chatId, activeClerkUserId);
             } else if (data === "cmd_investasi") {
                 await handleShowInvestments(chatId, activeClerkUserId);
             } else if (data === "cmd_rekap") {
@@ -1134,6 +1210,12 @@ Bot ini dapat membantu Anda mencatat keuangan secara otomatis ke dashboard Budge
         // Handle Command: /saldo
         if (text === "/saldo") {
             await handleShowSaldo(chatId, activeClerkUserId, messageId);
+            return NextResponse.json({ ok: true });
+        }
+
+        // Handle Command: /deposito atau /deposit
+        if (text === "/deposito" || text === "/deposit") {
+            await handleShowDeposits(chatId, activeClerkUserId, messageId);
             return NextResponse.json({ ok: true });
         }
 
@@ -1410,15 +1492,21 @@ KEMUNGKINAN INTENT:
    - "beli 10 lot bbri di ajaib 4.5jt pake mandiri" -> investmentName: "BBRI", investmentPlatform: "Ajaib", investmentType: "Saham", amount: 4500000, investmentUnits: 10, fundingAccount: "Mandiri"
    - "beli emas antam 2 gram 2.6jt di bca" -> investmentName: "Emas Antam", investmentPlatform: "Emas", investmentType: "Emas", amount: 2600000, investmentUnits: 2, fundingAccount: "BCA"
    - "investasi sbn sr021 2jt di bca" -> investmentName: "SBN SR021", investmentPlatform: "BCA", investmentType: "Obligasi", amount: 2000000, fundingAccount: "BCA"
+   - "deposito jago 5jt tenor 3 bulan" -> investmentName: "Deposito Jago", investmentPlatform: "Jago", investmentType: "Deposito", amount: 5000000, tenor: "3m", startDate: "${todayStr}"
+   - "deposit bank saqu 2jt 1 bulan mulai kemarin" -> investmentName: "Deposito Bank Saqu", investmentPlatform: "Bank Saqu", investmentType: "Deposito", amount: 2000000, tenor: "1m", startDate: (tanggal H-1)
+   - "deposito krom bank 10jt 6 bulan dari 2026-10-01" -> investmentName: "Deposito Krom Bank", investmentPlatform: "Krom Bank", investmentType: "Deposito", amount: 10000000, tenor: "6m", startDate: "2026-10-01"
+   - "deposito seabank 1jt 14 hari" -> investmentName: "Deposito SeaBank", investmentPlatform: "SeaBank", investmentType: "Deposito", amount: 1000000, tenor: "14d", startDate: "${todayStr}"
    Format JSON:
    {
      "action": "investment",
-     "investmentName": string (nama aset / emiten / produk, misal "BBCA", "Reksa Dana Sucorinvest", "Emas Antam", "Bitcoin"),
-     "investmentPlatform": string (pilih platform: "Bibit", "Stockbit", "Ajaib", "Emas", "Deposito", "Visa Jago", "Pluang", "Bareksa", "Indodax", "BCA", "Mandiri", "BRI", "Lainnya"),
-     "investmentType": string (pilih salah satu: "Reksa Dana", "Saham", "Emas", "Crypto", "Obligasi", "Deposito", "Lainnya"),
+     "investmentName": string (nama aset / emiten / produk, misal "BBCA", "Reksa Dana Sucorinvest", "Emas Antam", "Bitcoin", "Deposito Jago"),
+     "investmentPlatform": string (pilih platform/bank digital: "Jago", "Bank Saqu", "Krom Bank", "SeaBank", "Superbank", "blu by BCA", "Neo Bank", "Allo Bank", "Bibit", "Stockbit", "Ajaib", "Emas", "Deposito", "Visa Jago", "Pluang", "Bareksa", "Indodax", "BCA", "Mandiri", "BRI", "BNI", "Permata", "Lainnya"),
+     "investmentType": string (pilih salah satu: "Deposito", "Reksa Dana", "Saham", "Emas", "Crypto", "Obligasi", "Lainnya"),
      "amount": number (nominal rupiah yang diinvestasikan, misal 500000),
      "investmentUnits": number (opsional, jumlah unit/lot/gram jika disebutkan, jika tidak ada isi null),
      "fundingAccount": string (opsional, nama rekening/e-wallet sumber dana jika disebutkan misal "pake bca" -> "BCA", jika tidak ada isi null),
+     "startDate": string (khusus Deposito, format YYYY-MM-DD tanggal mulai deposit, default "${todayStr}"),
+     "tenor": string (khusus Deposito, pilih salah satu: "14d", "1m", "3m", "6m", "12m", atau null jika bukan deposito/tidak disebut),
      "note": string (opsional, catatan tambahan),
      "date": string (format YYYY-MM-DD)
    }
@@ -1575,6 +1663,10 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 const type = parsed.investmentType && INVESTMENT_TYPES.includes(parsed.investmentType) ? parsed.investmentType : "Lainnya";
                 const units = parsed.investmentUnits && parsed.investmentUnits > 0 ? Number(parsed.investmentUnits) : null;
                 const fundingAccount = parsed.fundingAccount && ACCOUNT_OPTIONS.includes(parsed.fundingAccount) ? parsed.fundingAccount : null;
+                const isDeposit = type === "Deposito";
+                const startDate = isDeposit ? normalizeDateUtc(parsed.startDate || parsed.date || new Date()) : null;
+                const tenor = isDeposit ? normalizeTenorFromText(parsed.tenor) : null;
+                const maturityDate = isDeposit && startDate && tenor ? calculateMaturityDate(startDate, tenor) : null;
 
                 // 1. Simpan ke database portofolio investasi
                 await db.investment.create({
@@ -1586,6 +1678,9 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                         amount,
                         units: units ?? undefined,
                         note: parsed.note || null,
+                        startDate,
+                        tenor,
+                        maturityDate,
                     },
                 });
 
@@ -1604,20 +1699,32 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                     });
                 }
 
-                let replyMsg = `📈 <b>Portofolio Investasi Berhasil Dicatat!</b>\n\n` +
-                    `🏷️ <b>Aset / Produk:</b> <b>${name}</b>\n` +
-                    `🏢 <b>Platform:</b> ${platform}\n` +
+                let replyMsg = isDeposit
+                    ? `🏦 <b>Deposito Berhasil Dicatat!</b>\n\n`
+                    : `📈 <b>Portofolio Investasi Berhasil Dicatat!</b>\n\n`;
+                replyMsg += `🏷️ <b>Aset / Produk:</b> <b>${name}</b>\n` +
+                    `🏢 <b>${isDeposit ? "Bank Digital" : "Platform"}:</b> ${platform}\n` +
                     `📊 <b>Tipe:</b> ${type}\n` +
-                    `💰 <b>Nilai Investasi:</b> <code>${formatRupiah(amount)}</code>\n`;
+                    `💰 <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n`;
 
                 if (units) {
                     replyMsg += `📦 <b>Jumlah Unit:</b> ${units}\n`;
                 }
+                if (isDeposit && tenor) {
+                    replyMsg += `⏳ <b>Tenor:</b> ${getTenorLabel(tenor)}\n`;
+                }
+                if (isDeposit && startDate) {
+                    replyMsg += `📅 <b>Tanggal Mulai:</b> ${formatDateIndoShort(startDate)}\n`;
+                }
+                if (isDeposit && maturityDate) {
+                    replyMsg += `🎯 <b>Jatuh Tempo (Cair):</b> <b>${formatDateIndoShort(maturityDate)}</b>\n`;
+                }
                 if (fundingAccount) {
                     replyMsg += `🏦 <b>Sumber Dana:</b> Terpotong dari <b>${fundingAccount}</b> (Kategori: Investasi & Saham)\n`;
                 }
-                replyMsg += `📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n` +
-                    `✅ <i>Portofolio telah tersimpan ke Budgetly. Ketik /investasi untuk melihat daftar aset Anda.</i>`;
+                replyMsg += isDeposit
+                    ? `\n🔔 <i>Pengingat cair dikirim otomatis H-3, H-1, & hari-H. Ketik /deposito untuk cek semua deposito.</i>`
+                    : `\n📅 <b>Tanggal:</b> ${formatTanggalIndo(transDate)}\n\n✅ <i>Portofolio telah tersimpan ke Budgetly. Ketik /investasi untuk melihat daftar aset Anda.</i>`;
 
                 const invKeyboard = {
                     inline_keyboard: [

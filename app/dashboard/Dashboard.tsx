@@ -34,6 +34,17 @@ import {
     Bell
 } from "lucide-react";
 import FinancialChart from "@/components/FinancialChart";
+import {
+    DEPOSIT_TENORS,
+    DIGITAL_BANKS,
+    INVESTMENT_PLATFORMS,
+    INVESTMENT_TYPES,
+    calculateMaturityDate,
+    formatDateIndoShort,
+    formatDateInput,
+    getDaysUntilMaturity,
+    getTenorLabel,
+} from "@/lib/deposit";
 
 interface Transaction {
     id: number;
@@ -51,8 +62,11 @@ interface Investment {
     platform: string;
     type: string;
     amount: number;
-    units?: number;
-    note?: string;
+    units?: number | null;
+    note?: string | null;
+    startDate?: string | null;
+    tenor?: string | null;
+    maturityDate?: string | null;
 }
 
 interface Schedule {
@@ -225,10 +239,17 @@ export default function Dashboard() {
     // 📈 Investasi & Jadwal State
     const [investments, setInvestments] = useState<Investment[]>([]);
     const [invName, setInvName] = useState("");
-    const [invPlatform, setInvPlatform] = useState("Bibit");
-    const [invType, setInvType] = useState("Reksa Dana");
+    const [invPlatform, setInvPlatform] = useState("Jago");
+    const [invType, setInvType] = useState("Deposito");
     const [invAmount, setInvAmount] = useState<number | "">("");
     const [invUnits, setInvUnits] = useState<number | "">("");
+    const [invStartDate, setInvStartDate] = useState(new Date().toISOString().split("T")[0]);
+    const [invTenor, setInvTenor] = useState("1m");
+    const [editingInvId, setEditingInvId] = useState<number | null>(null);
+    const [invFilterType, setInvFilterType] = useState("all");
+    const [invFilterPlatform, setInvFilterPlatform] = useState("all");
+    const [invFilterTenor, setInvFilterTenor] = useState("all");
+    const invFormRef = useRef<HTMLDivElement>(null);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [schName, setSchName] = useState("");
     const [schFrom, setSchFrom] = useState("Jago");
@@ -276,16 +297,93 @@ export default function Dashboard() {
             });
     }, []);
 
+    const resetInvestmentForm = () => {
+        setEditingInvId(null);
+        setInvName("");
+        setInvAmount("");
+        setInvUnits("");
+        setInvStartDate(new Date().toISOString().split("T")[0]);
+        setInvTenor("1m");
+    };
+
+    const handleEditInvestment = (inv: Investment) => {
+        setEditingInvId(inv.id);
+        setInvName(inv.name);
+        setInvPlatform(inv.platform);
+        setInvType(inv.type);
+        setInvAmount(inv.amount);
+        setInvUnits(inv.units ?? "");
+        setInvStartDate(inv.startDate ? formatDateInput(inv.startDate) : new Date().toISOString().split("T")[0]);
+        setInvTenor(inv.tenor || "1m");
+        invFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
     const saveInvestment = async () => {
         if (!invName || !invAmount) return;
         setInvLoading(true);
-        const res = await fetch("/api/investments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: invName, platform: invPlatform, type: invType, amount: Number(invAmount), units: invUnits ? Number(invUnits) : undefined }) });
-        if (res.ok) {
-            setInvestments([await res.json(), ...investments]);
-            setInvName(""); setInvAmount(""); setInvUnits("");
+        const payload = {
+            name: invName,
+            platform: invPlatform,
+            type: invType,
+            amount: Number(invAmount),
+            units: invUnits ? Number(invUnits) : null,
+            startDate: invType === "Deposito" ? invStartDate || null : null,
+            tenor: invType === "Deposito" ? invTenor || null : null,
+        };
+        try {
+            const res = editingInvId
+                ? await fetch(`/api/investments/${editingInvId}`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                })
+                : await fetch("/api/investments", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload),
+                });
+            if (res.ok) {
+                const saved: Investment = await res.json();
+                if (editingInvId) {
+                    setInvestments(investments.map((item) => (item.id === editingInvId ? saved : item)));
+                } else {
+                    setInvestments([saved, ...investments]);
+                }
+                resetInvestmentForm();
+            } else {
+                const err = await res.json().catch(() => ({}));
+                alert("Gagal menyimpan portofolio: " + (err.error || "Unknown error"));
+            }
+        } catch {
+            alert("Terjadi kesalahan jaringan saat menyimpan portofolio.");
         }
         setInvLoading(false);
     };
+
+    const previewMaturityDate = invType === "Deposito" && invStartDate && invTenor
+        ? calculateMaturityDate(invStartDate, invTenor)
+        : null;
+    const previewDaysLeft = previewMaturityDate ? getDaysUntilMaturity(previewMaturityDate) : null;
+
+    const availableDepositPlatforms = Array.from(
+        new Set([...DIGITAL_BANKS.slice(0, 8), ...investments.filter((i) => i.type === "Deposito").map((i) => i.platform)])
+    );
+    const availableInvPlatforms = Array.from(
+        new Set([...INVESTMENT_PLATFORMS.filter((p) => p !== "Deposito"), ...investments.map((i) => i.platform)])
+    );
+    const filteredInvestments = investments.filter((inv) => {
+        const matchType = invFilterType === "all" || inv.type === invFilterType;
+        const matchPlatform = invFilterPlatform === "all" || inv.platform === invFilterPlatform;
+        const matchTenor = invFilterTenor === "all" || inv.tenor === invFilterTenor;
+        return matchType && matchPlatform && matchTenor;
+    });
+    const allDeposits = investments.filter((inv) => inv.type === "Deposito");
+    const totalDepositsAmount = allDeposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const upcomingDepositsCount = allDeposits.filter((d) => {
+        const days = getDaysUntilMaturity(d.maturityDate);
+        return days !== null && days >= 0 && days <= 7;
+    }).length;
+    const filteredTotalAmount = filteredInvestments.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
 
     const saveSchedule = async () => {
         if (!schName || !schAmount) return;
@@ -593,6 +691,8 @@ export default function Dashboard() {
             case "Superbank": return "bg-yellow-400 text-yellow-950";
             case "Bank Saqu": return "bg-orange-200 text-orange-800";
             case "Krom Bank": return "bg-violet-200 text-violet-800";
+            case "Neo Bank": return "bg-amber-100 text-amber-800";
+            case "Allo Bank": return "bg-blue-100 text-blue-700";
             case "Dana Darurat": return "bg-red-100 text-red-600";
             case "Uang Tunai": return "bg-slate-200 text-slate-700";
             default: return "bg-gray-100 text-gray-600";
@@ -780,51 +880,314 @@ export default function Dashboard() {
 
                 <div className={showTab("invest") ? "" : "hidden"}>
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
-                            <TrendingUp className="w-5 h-5 text-emerald-600" />
-                            Portofolio Investasi
-                        </h3>
-                        <div className="grid grid-cols-2 gap-2 mb-3">
-                            <input value={invName} onChange={(e) => setInvName(e.target.value)} placeholder="Nama (cth: Reksa Dana Sucorinvest)" className="col-span-2 px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-sm" />
-                            <select value={invPlatform} onChange={(e) => setInvPlatform(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-                                {["Bibit", "Stockbit", "Emas", "Deposito", "Visa Jago", "Lainnya"].map((option) => (
-                                    <option key={option} value={option}>{option}</option>
-                                ))}
-                            </select>
-                            <select value={invType} onChange={(e) => setInvType(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-                                {["Reksa Dana", "Saham", "Emas", "Deposito", "Lainnya"].map((option) => (
-                                    <option key={option} value={option}>{option}</option>
-                                ))}
-                            </select>
-                            <input type="number" value={invAmount} onChange={(e) => setInvAmount(Number(e.target.value))} placeholder="Nilai / saldo (Rp)" className="px-3 py-2 rounded-xl border border-gray-200 focus:outline-none text-sm" />
-                            <input type="number" value={invUnits} onChange={(e) => setInvUnits(Number(e.target.value))} placeholder="Unit (opsional)" className="px-3 py-2 rounded-xl border border-gray-200 focus:outline-none text-sm" />
-                            <button onClick={saveInvestment} disabled={invLoading} className="col-span-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70">
-                                {invLoading ? "Menyimpan..." : "Simpan Portofolio"}
-                            </button>
+                    <div ref={invFormRef} className={`bg-white rounded-2xl shadow-sm border p-6 transition-colors ${editingInvId ? "border-emerald-300 ring-2 ring-emerald-500/10" : "border-gray-100"}`}>
+                        <div className="flex items-center justify-between mb-4">
+                            <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                                <TrendingUp className="w-5 h-5 text-emerald-600" />
+                                {editingInvId ? "Edit Portofolio / Deposito" : "Portofolio & Deposito"}
+                            </h3>
+                            {editingInvId && (
+                                <button
+                                    type="button"
+                                    onClick={resetInvestmentForm}
+                                    className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1 bg-rose-50 px-2.5 py-1 rounded-full font-medium"
+                                >
+                                    <XCircle className="w-3.5 h-3.5" /> Batal
+                                </button>
+                            )}
                         </div>
-                        {investments.length === 0 ? (
-                            <p className="text-sm text-gray-400 text-center py-4">Belum ada portofolio. Tambahkan Bibit, Stockbit, emas, deposito, atau Visa Jago di atas.</p>
-                        ) : (
-                            <div className="space-y-3">
-                                {investments.map((inves) => (
-                                    <div key={inves.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                                        <div>
-                                            <p className="font-semibold text-gray-900 text-sm">{inves.name}</p>
-                                            <p className="text-xs text-gray-500">{inves.platform} • {inves.type}{inves.units ? ` • ${inves.units} unit` : ""}</p>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                            <span className="font-bold text-emerald-600 text-sm">Rp {formatRupiah(inves.amount)}</span>
-                                            <button
-                                                onClick={() => { if (confirm("Hapus portofolio ini?")) fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then((res) => { if (res.ok) setInvestments(investments.filter((item) => item.id !== inves.id)); }); }}
-                                                className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                                                title="Hapus"
-                                            >
-                                                <Trash2 className="w-4 h-4" />
-                                            </button>
+
+                        {/* Ringkasan Cepat Deposito */}
+                        {allDeposits.length > 0 && (
+                            <div className="grid grid-cols-2 gap-2 mb-4">
+                                <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
+                                    <p className="text-[11px] font-medium text-emerald-700">Total Deposito ({allDeposits.length})</p>
+                                    <p className="text-sm font-bold text-emerald-900 mt-0.5">Rp {formatRupiah(totalDepositsAmount)}</p>
+                                </div>
+                                <div className={`rounded-xl border p-3 ${upcomingDepositsCount > 0 ? "bg-amber-50 border-amber-200" : "bg-gray-50 border-gray-100"}`}>
+                                    <p className={`text-[11px] font-medium ${upcomingDepositsCount > 0 ? "text-amber-700" : "text-gray-500"}`}>Cair ≤ 7 Hari</p>
+                                    <p className={`text-sm font-bold mt-0.5 ${upcomingDepositsCount > 0 ? "text-amber-900" : "text-gray-700"}`}>
+                                        {upcomingDepositsCount > 0 ? `${upcomingDepositsCount} deposito` : "Belum ada"}
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Form Tambah / Edit Investasi & Deposito */}
+                        <div className="grid grid-cols-2 gap-2 mb-4">
+                            <input
+                                value={invName}
+                                onChange={(e) => setInvName(e.target.value)}
+                                placeholder={invType === "Deposito" ? "Nama (cth: Deposito Jago 3 Bln)" : "Nama (cth: Reksa Dana Sucorinvest)"}
+                                className="col-span-2 px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 text-sm"
+                            />
+                            <div>
+                                <label className="block text-[11px] text-gray-500 mb-1">Tipe</label>
+                                <select
+                                    value={invType}
+                                    onChange={(e) => {
+                                        const nextType = e.target.value;
+                                        setInvType(nextType);
+                                        if (nextType === "Deposito" && !DIGITAL_BANKS.includes(invPlatform)) {
+                                            setInvPlatform("Jago");
+                                        }
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                                >
+                                    {INVESTMENT_TYPES.map((option) => (
+                                        <option key={option} value={option}>{option}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[11px] text-gray-500 mb-1">{invType === "Deposito" ? "Bank Digital" : "Platform"}</label>
+                                <select
+                                    value={invPlatform}
+                                    onChange={(e) => setInvPlatform(e.target.value)}
+                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                                >
+                                    {(invType === "Deposito" ? DIGITAL_BANKS : INVESTMENT_PLATFORMS).map((option) => (
+                                        <option key={option} value={option}>{option}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <input
+                                type="number"
+                                value={invAmount}
+                                onChange={(e) => setInvAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                                placeholder="Nominal (Rp)"
+                                className={`${invType === "Deposito" ? "col-span-2" : ""} px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-sm`}
+                            />
+                            {invType !== "Deposito" && (
+                                <input
+                                    type="number"
+                                    value={invUnits}
+                                    onChange={(e) => setInvUnits(e.target.value === "" ? "" : Number(e.target.value))}
+                                    placeholder="Unit (opsional)"
+                                    className="px-3 py-2 rounded-xl border border-gray-200 focus:outline-none text-sm"
+                                />
+                            )}
+
+                            {/* Pengaturan Tanggal Mulai & Tenor khusus Deposito */}
+                            {invType === "Deposito" && (
+                                <div className="col-span-2 space-y-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100">
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-indigo-900 mb-1">Tanggal Mulai Deposit</label>
+                                        <input
+                                            type="date"
+                                            value={invStartDate}
+                                            onChange={(e) => setInvStartDate(e.target.value)}
+                                            className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-sm"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-indigo-900 mb-1.5">Durasi / Tenor</label>
+                                        <div className="grid grid-cols-5 gap-1.5">
+                                            {DEPOSIT_TENORS.map((t) => (
+                                                <button
+                                                    key={t.value}
+                                                    type="button"
+                                                    onClick={() => setInvTenor(t.value)}
+                                                    className={`py-2 px-1 rounded-xl text-[11px] font-semibold transition-all border ${invTenor === t.value
+                                                        ? "bg-indigo-600 text-white border-indigo-600 shadow-sm"
+                                                        : "bg-white text-gray-700 border-gray-200 hover:bg-indigo-50"
+                                                        }`}
+                                                >
+                                                    {t.shortLabel}
+                                                </button>
+                                            ))}
                                         </div>
                                     </div>
-                                ))}
+                                    {previewMaturityDate && (
+                                        <div className="flex items-center justify-between text-xs bg-white rounded-xl px-3 py-2 border border-indigo-100">
+                                            <span className="text-gray-600">Estimasi Cair:</span>
+                                            <span className="font-bold text-indigo-700">
+                                                {formatDateIndoShort(previewMaturityDate)}
+                                                {previewDaysLeft !== null && (
+                                                    <span className="font-medium text-gray-500 ml-1">
+                                                        ({previewDaysLeft === 0
+                                                            ? "hari ini"
+                                                            : previewDaysLeft > 0
+                                                                ? `${previewDaysLeft} hr lagi`
+                                                                : `lewat ${Math.abs(previewDaysLeft)} hr`})
+                                                    </span>
+                                                )}
+                                            </span>
+                                        </div>
+                                    )}
+                                    <p className="text-[11px] text-indigo-700/80 flex items-center gap-1">
+                                        <Bell className="w-3 h-3 shrink-0" />
+                                        Pengingat cair otomatis dikirim H-3, H-1, & hari-H ke Telegram & PWA.
+                                    </p>
+                                </div>
+                            )}
+
+                            <button
+                                onClick={saveInvestment}
+                                disabled={invLoading}
+                                className="col-span-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70"
+                            >
+                                {invLoading ? "Menyimpan..." : editingInvId ? "Update Portofolio" : invType === "Deposito" ? "Simpan Deposito" : "Simpan Portofolio"}
+                            </button>
+                        </div>
+
+                        {/* Filter Portofolio & Deposito */}
+                        {investments.length > 0 && (
+                            <div className="space-y-2.5 mb-4 pt-3 border-t border-gray-100">
+                                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                                    {["all", "Deposito", "Reksa Dana", "Saham", "Emas", "Crypto", "Obligasi", "Lainnya"]
+                                        .filter((t) => t === "all" || t === "Deposito" || investments.some((i) => i.type === t))
+                                        .map((t) => (
+                                            <button
+                                                key={t}
+                                                type="button"
+                                                onClick={() => {
+                                                    setInvFilterType(t);
+                                                    if (t !== "Deposito" && t !== "all") setInvFilterTenor("all");
+                                                }}
+                                                className={`px-3 py-1.5 rounded-full text-xs font-medium border whitespace-nowrap transition-colors ${invFilterType === t
+                                                    ? "bg-gray-900 text-white border-gray-900"
+                                                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                                                    }`}
+                                            >
+                                                {t === "all" ? "Semua" : t}
+                                            </button>
+                                        ))}
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                    <select
+                                        value={invFilterPlatform}
+                                        onChange={(e) => setInvFilterPlatform(e.target.value)}
+                                        className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700"
+                                        aria-label="Filter Bank Digital / Platform"
+                                    >
+                                        <option value="all">{invFilterType === "Deposito" ? "Semua Bank Digital" : "Semua Bank / Platform"}</option>
+                                        {(invFilterType === "Deposito" ? availableDepositPlatforms : availableInvPlatforms).map((p) => (
+                                            <option key={p} value={p}>{p}</option>
+                                        ))}
+                                    </select>
+                                    {(invFilterType === "all" || invFilterType === "Deposito") && (
+                                        <select
+                                            value={invFilterTenor}
+                                            onChange={(e) => setInvFilterTenor(e.target.value)}
+                                            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700"
+                                            aria-label="Filter Tenor Deposito"
+                                        >
+                                            <option value="all">Semua Tenor</option>
+                                            {DEPOSIT_TENORS.map((t) => (
+                                                <option key={t.value} value={t.value}>{t.label}</option>
+                                            ))}
+                                        </select>
+                                    )}
+                                </div>
+
+                                {(invFilterType !== "all" || invFilterPlatform !== "all" || invFilterTenor !== "all") && (
+                                    <div className="flex items-center justify-between text-xs text-gray-500 px-1">
+                                        <span>
+                                            Menampilkan <b className="text-gray-800">{filteredInvestments.length}</b> aset • <b className="text-emerald-700">Rp {formatRupiah(filteredTotalAmount)}</b>
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setInvFilterType("all"); setInvFilterPlatform("all"); setInvFilterTenor("all"); }}
+                                            className="text-indigo-600 hover:underline font-medium"
+                                        >
+                                            Reset
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {investments.length === 0 ? (
+                            <p className="text-sm text-gray-400 text-center py-4">Belum ada portofolio. Tambahkan Deposito (Jago, Bank Saqu, Krom, dll), Bibit, Stockbit, atau emas di atas.</p>
+                        ) : filteredInvestments.length === 0 ? (
+                            <p className="text-sm text-gray-400 text-center py-4">Tidak ada aset yang cocok dengan filter ini.</p>
+                        ) : (
+                            <div className="space-y-3">
+                                {filteredInvestments.map((inves) => {
+                                    const isDeposit = inves.type === "Deposito";
+                                    const daysLeft = isDeposit ? getDaysUntilMaturity(inves.maturityDate) : null;
+                                    let statusClass = "bg-gray-100 text-gray-600";
+                                    let statusLabel = "";
+                                    if (isDeposit) {
+                                        if (daysLeft === null) {
+                                            statusClass = "bg-amber-100 text-amber-800";
+                                            statusLabel = "Atur tgl mulai & tenor";
+                                        } else if (daysLeft < 0) {
+                                            statusClass = "bg-slate-200 text-slate-700";
+                                            statusLabel = `Sudah cair (${Math.abs(daysLeft)} hr lalu)`;
+                                        } else if (daysLeft === 0) {
+                                            statusClass = "bg-emerald-100 text-emerald-800";
+                                            statusLabel = "Cair hari ini!";
+                                        } else if (daysLeft === 1) {
+                                            statusClass = "bg-amber-100 text-amber-800";
+                                            statusLabel = "Cair besok!";
+                                        } else if (daysLeft <= 3) {
+                                            statusClass = "bg-orange-100 text-orange-800";
+                                            statusLabel = `Cair ${daysLeft} hr lagi`;
+                                        } else {
+                                            statusClass = "bg-indigo-100 text-indigo-700";
+                                            statusLabel = `Cair ${daysLeft} hr lagi`;
+                                        }
+                                    }
+
+                                    return (
+                                        <div key={inves.id} className={`p-3 rounded-xl border ${daysLeft !== null && daysLeft >= 0 && daysLeft <= 3 ? "bg-amber-50/60 border-amber-200" : "bg-gray-50 border-transparent"}`}>
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-semibold text-gray-900 text-sm truncate">{inves.name}</p>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getAccountColor(inves.platform)}`}>
+                                                            {inves.platform}
+                                                        </span>
+                                                        <span className="text-[11px] text-gray-500">
+                                                            {inves.type}{inves.units ? ` • ${inves.units} unit` : ""}{inves.tenor ? ` • ${getTenorLabel(inves.tenor)}` : ""}
+                                                        </span>
+                                                    </div>
+                                                    {isDeposit && (
+                                                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                                                            {inves.startDate && inves.maturityDate && (
+                                                                <span className="text-[11px] text-gray-600 flex items-center gap-1">
+                                                                    <Calendar className="w-3 h-3" />
+                                                                    {formatDateIndoShort(inves.startDate)} → <b>{formatDateIndoShort(inves.maturityDate)}</b>
+                                                                </span>
+                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => daysLeft === null ? handleEditInvestment(inves) : undefined}
+                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusClass} ${daysLeft === null ? "underline cursor-pointer" : "cursor-default"}`}
+                                                            >
+                                                                {statusLabel}
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <span className="font-bold text-emerald-600 text-sm mr-1">Rp {formatRupiah(inves.amount)}</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleEditInvestment(inves)}
+                                                        className="p-1.5 text-indigo-500 hover:bg-indigo-100 rounded-lg transition-colors"
+                                                        title="Edit / Atur Tanggal & Tenor"
+                                                        aria-label={`Edit ${inves.name}`}
+                                                    >
+                                                        <Pencil className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { if (confirm("Hapus portofolio ini?")) fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then((res) => { if (res.ok) setInvestments(investments.filter((item) => item.id !== inves.id)); }); }}
+                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                                                        title="Hapus"
+                                                        aria-label={`Hapus ${inves.name}`}
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
@@ -896,7 +1259,7 @@ export default function Dashboard() {
                             <span className="w-10 h-10 rounded-xl bg-amber-50 flex items-center justify-center"><Bell className="w-5 h-5 text-amber-500" /></span>
                             <span className="flex-1">
                                 <span className="block font-medium text-gray-900">Notifikasi Pengingat</span>
-                                <span className="block text-xs text-gray-500">{notifState === "denied" ? "Diblokir. Aktifkan izin notifikasi di pengaturan HP" : "Ingatkan jadwal tagihan/transfer (H-1 & hari-H)"}</span>
+                                <span className="block text-xs text-gray-500">{notifState === "denied" ? "Diblokir. Aktifkan izin notifikasi di pengaturan HP" : "Ingatkan jadwal transfer & deposito cair (H-3, H-1, hari-H)"}</span>
                             </span>
                             <span className={`w-11 h-6 rounded-full p-0.5 transition-colors ${notifState === "on" ? "bg-indigo-600" : "bg-gray-300"}`}>
                                 <span className={`block w-5 h-5 rounded-full bg-white transition-transform ${notifState === "on" ? "translate-x-5" : ""}`} />
