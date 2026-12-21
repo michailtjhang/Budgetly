@@ -90,3 +90,22 @@ model TelegramUpdate {
   @@index([processedAt])
 }
 
+model AccountSetting {
+  id            Int      @id @default(autoincrement())
+  userId        String
+  accountName   String
+  kind          String   @default("digital") // "digital" | "bank"
+  interestRate  Float    @default(0) // % p.a. untuk bank digital
+  taxRate       Float    @default(20) // % pajak bunga (0 atau 20)
+  adminFee      Float    @default(0) // Rp biaya admin bulanan
+  billingDay    Int      @default(1) // 1..28 (atau akhir bulan jika diset 28-31)
+  active        Boolean  @default(true)
+  lastRunPeriod String?  // format "YYYY-MM" agar tidak dobel eksekusi
+  note          String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userId, accountName])
+  @@index([userId, active])
+}
+

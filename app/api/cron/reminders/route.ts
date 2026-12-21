@@ -3,6 +3,7 @@ import { sendNotification, setVapidDetails } from "web-push";
 import { db } from "@/lib/db";
 import { calculateDepositInterest, formatDateIndoShort, getTenorLabel, getTodayWibUtc } from "@/lib/deposit";
 import { settleMaturedDeposits } from "@/lib/deposit-settlement";
+import { applyAccountRules } from "@/lib/account-rules";
 
 export const dynamic = "force-dynamic";
 
@@ -247,6 +248,48 @@ export async function GET(req: Request) {
     }
   }
 
+  // 4) Jalankan aturan bunga tabungan bank digital & biaya admin bulanan akun
+  const appliedAccountRules = await applyAccountRules();
+  let accountRulePushSent = 0;
+  let accountRuleTeleSent = 0;
+
+  for (const r of appliedAccountRules) {
+    const isInterest = r.interestAdded > 0 && r.adminDeducted === 0;
+    const title = isInterest
+      ? `🌱 Bunga tabungan ${r.accountName} masuk!`
+      : r.adminDeducted > 0 && r.interestAdded === 0
+        ? `💸 Biaya admin ${r.accountName} terpotong`
+        : `🏦 Pembaruan bulanan ${r.accountName}`;
+
+    const parts: string[] = [];
+    if (r.interestAdded > 0) parts.push(`Bunga +Rp ${formatRupiah(r.interestAdded)}`);
+    if (r.adminDeducted > 0) parts.push(`Admin -Rp ${formatRupiah(r.adminDeducted)}`);
+    const body = `${r.accountName} (${r.periodKey}) • ${parts.join(" • ")}`;
+
+    accountRulePushSent += await sendPushToUser(
+      r.userId,
+      JSON.stringify({
+        title,
+        body,
+        url: "/dashboard",
+        tag: `account-rule-${r.settingId}-${r.periodKey}`,
+      }),
+      canPush
+    );
+
+    const teleIds = await getTelegramIdsForUser(r.userId);
+    const teleText =
+      `<b>${title}</b>\n\n` +
+      `🏦 <b>Akun:</b> ${r.accountName}\n` +
+      (r.interestAdded > 0 ? `🌱 <b>Bunga Bersih (${r.interestRate}% p.a.):</b> <code>+Rp ${formatRupiah(r.interestAdded)}</code>\n` : "") +
+      (r.adminDeducted > 0 ? `💸 <b>Biaya Admin:</b> <code>-Rp ${formatRupiah(r.adminDeducted)}</code>\n` : "") +
+      `📅 <b>Periode:</b> ${r.periodKey} (tgl ${r.billingDay})\n\n` +
+      `✅ <i>Saldo akun <b>${r.accountName}</b> di Budgetly sudah otomatis diperbarui.</i>`;
+    for (const tid of teleIds) {
+      if (await sendTelegramAlert(tid, teleText)) accountRuleTeleSent++;
+    }
+  }
+
   return NextResponse.json({
     schedules: schedules.length,
     schedulePushSent,
@@ -254,6 +297,9 @@ export async function GET(req: Request) {
     deposits: depositMatched,
     depositPushSent,
     depositTeleSent,
+    accountRulesApplied: appliedAccountRules.length,
+    accountRulePushSent,
+    accountRuleTeleSent,
     pushEnabled: canPush,
     telegramEnabled: Boolean(BOT_TOKEN),
   });

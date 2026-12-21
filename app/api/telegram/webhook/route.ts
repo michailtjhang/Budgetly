@@ -13,6 +13,7 @@ import {
     normalizeTenorFromText,
 } from "@/lib/deposit";
 import { computeCappedDeduction, settleMaturedDeposits } from "@/lib/deposit-settlement";
+import { applyAccountRules } from "@/lib/account-rules";
 
 export const maxDuration = 60; // Izinkan durasi hingga 60s untuk pemrosesan AI di serverless
 
@@ -591,7 +592,10 @@ async function handleShowHistory(chatId: number | string, clerkUserId: string, m
 // Tampilkan Rincian Saldo
 async function handleShowSaldo(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
-    await settleMaturedDeposits(clerkUserId);
+    await Promise.all([
+        settleMaturedDeposits(clerkUserId),
+        applyAccountRules(clerkUserId),
+    ]);
     const transactions = await db.transaction.findMany({
         where: { userId: clerkUserId },
     });

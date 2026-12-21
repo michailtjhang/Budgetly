@@ -31,9 +31,11 @@ import {
     Copy,
     Home,
     User,
-    Bell
+    Bell,
+    Settings2
 } from "lucide-react";
 import FinancialChart from "@/components/FinancialChart";
+import AccountSettingsModal, { type AccountSettingItem } from "@/components/AccountSettingsModal";
 import {
     DEPOSIT_TENORS,
     DIGITAL_BANKS,
@@ -188,6 +190,10 @@ export default function Dashboard() {
     const [showTelegramModal, setShowTelegramModal] = useState(false);
     const [copiedId, setCopiedId] = useState(false);
 
+    // ⚙️ Pengaturan Bunga & Biaya Admin Akun
+    const [accountSettings, setAccountSettings] = useState<AccountSettingItem[]>([]);
+    const [showAccountSettingsModal, setShowAccountSettingsModal] = useState(false);
+
     // Filter State
     const [activeFilter, setActiveFilter] = useState<"all" | "income" | "expense">("all");
     const [activeAccountFilter, setActiveAccountFilter] = useState<string>("all");
@@ -299,14 +305,21 @@ export default function Dashboard() {
     }, []);
 
     useEffect(() => {
-        // Ambil investments dulu agar deposito jatuh tempo otomatis cair sebelum saldo transaksi dimuat
-        Promise.all([fetch("/api/investments"), fetch("/api/schedules")])
-            .then(async ([investmentRes, scheduleRes]) => {
+        // Ambil investments & account settings dulu agar pencairan deposito & bunga/admin bulanan otomatis sinkron
+        Promise.all([
+            fetch("/api/investments"),
+            fetch("/api/schedules"),
+            fetch("/api/account-settings"),
+        ])
+            .then(async ([investmentRes, scheduleRes, accSettingsRes]) => {
                 const invData = await investmentRes.json();
                 setInvestments(Array.isArray(invData) ? invData : []);
                 const schData = await scheduleRes.json();
                 setSchedules(Array.isArray(schData) ? schData : []);
-                // Refresh transaksi untuk memastikan pencairan deposito otomatis tercermin di saldo
+                if (accSettingsRes.ok) {
+                    const asData = await accSettingsRes.json();
+                    setAccountSettings(Array.isArray(asData.settings) ? asData.settings : []);
+                }
                 await refreshTransactions();
             })
             .catch(() => {
@@ -929,12 +942,24 @@ export default function Dashboard() {
                 {/* Account Balances Scrollable Section */}
                 {allAccounts.some(acc => (accountBalances[acc] || 0) !== 0) && (
                     <div>
-                        <h3 className={`font-semibold text-gray-800 mb-3 px-1 ${isApp ? "text-base" : "text-lg mb-4"}`}>Saldo per Akun</h3>
+                        <div className={`flex items-center justify-between px-1 ${isApp ? "mb-3" : "mb-4"}`}>
+                            <h3 className={`font-semibold text-gray-800 ${isApp ? "text-base" : "text-lg"}`}>Saldo per Akun</h3>
+                            <button
+                                type="button"
+                                onClick={() => setShowAccountSettingsModal(true)}
+                                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white hover:bg-indigo-50 border border-gray-200 hover:border-indigo-200 text-xs font-medium text-gray-600 hover:text-indigo-700 transition-colors shadow-sm"
+                                title="Atur bunga bank digital & biaya admin bank bulanan"
+                            >
+                                <Settings2 className="w-3.5 h-3.5" />
+                                <span>Bunga & Admin</span>
+                            </button>
+                        </div>
                         <div className={isApp ? "grid grid-cols-2 gap-2" : "flex gap-4 overflow-x-auto pb-4 snap-x"}>
                             {allAccounts
                                 .filter(acc => (accountBalances[acc] || 0) !== 0)
                                 .map((acc, idx) => {
                                     const balance = accountBalances[acc] || 0;
+                                    const rule = accountSettings.find((s) => s.accountName === acc && s.active);
                                     return (
                                         <div key={idx} className={`bg-white rounded-2xl border border-gray-100 shadow-sm ${isApp ? "min-w-0 p-3" : "min-w-[160px] p-4 snap-start flex-shrink-0"}`}>
                                             <div className={`flex items-center ${isApp ? "gap-1.5 mb-1.5" : "gap-2 mb-2"}`}>
@@ -946,6 +971,13 @@ export default function Dashboard() {
                                             <p className={`font-bold break-words ${isApp ? "text-sm" : "text-lg"} ${balance >= 0 ? 'text-gray-900' : 'text-rose-600'}`}>
                                                 Rp {formatRupiah(balance)}
                                             </p>
+                                            {rule && (rule.interestRate > 0 || rule.adminFee > 0) && (
+                                                <p className={`text-[10px] mt-1 font-medium truncate ${rule.kind === "digital" && rule.interestRate > 0 ? "text-emerald-600" : "text-rose-500"}`}>
+                                                    {rule.kind === "digital" && rule.interestRate > 0
+                                                        ? `+${rule.interestRate}% p.a. • tgl ${rule.billingDay}`
+                                                        : `Admin -Rp ${formatRupiah(rule.adminFee)} • tgl ${rule.billingDay}`}
+                                                </p>
+                                            )}
                                         </div>
                                     );
                                 })}
@@ -1479,6 +1511,11 @@ export default function Dashboard() {
                         </div>
                         <p className="px-4 pb-4 text-xs text-indigo-600">Ketuk avatar untuk kelola akun atau keluar.</p>
                     </div>
+                    <button onClick={() => setShowAccountSettingsModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
+                        <span className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center"><Settings2 className="w-5 h-5 text-indigo-600" /></span>
+                        <span className="flex-1"><span className="block font-medium text-gray-900">Bunga & Admin Akun</span><span className="block text-xs text-gray-500">Atur bunga bank digital & admin bank bulanan</span></span>
+                        <ChevronDown className="w-4 h-4 text-gray-400 -rotate-90" />
+                    </button>
                     <button onClick={() => setShowTelegramModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
                         <span className="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center"><Send className="w-5 h-5 text-sky-500" /></span>
                         <span className="flex-1"><span className="block font-medium text-gray-900">Bot Telegram</span><span className="block text-xs text-gray-500">Sambungkan akun ke bot Telegram</span></span>
@@ -2354,6 +2391,15 @@ export default function Dashboard() {
                     </div>
                 </div>
             )}
+            <AccountSettingsModal
+                open={showAccountSettingsModal}
+                onClose={() => setShowAccountSettingsModal(false)}
+                accounts={allAccounts}
+                accountBalances={accountBalances}
+                settings={accountSettings}
+                onSettingsChange={setAccountSettings}
+                onTransactionsUpdated={refreshTransactions}
+            />
         </main>
     );
 }
