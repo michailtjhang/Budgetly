@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { generateGeminiContent } from "@/lib/gemini";
 import {
+    calculateDepositInterest,
     calculateMaturityDate,
     formatDateIndoShort,
     getDaysUntilMaturity,
@@ -10,6 +11,7 @@ import {
     normalizeDateUtc,
     normalizeTenorFromText,
 } from "@/lib/deposit";
+import { computeCappedDeduction, settleMaturedDeposits } from "@/lib/deposit-settlement";
 
 export const maxDuration = 60; // Izinkan durasi hingga 60s untuk pemrosesan AI di serverless
 
@@ -119,6 +121,9 @@ interface GeminiTextResult {
     note?: string;
     startDate?: string;
     tenor?: string;
+    interestRate?: number;
+    taxRate?: number;
+    deductFromAccount?: boolean;
 }
 
 function formatRupiah(amount: number): string {
@@ -403,6 +408,7 @@ async function handleShowHelp(chatId: number | string, clerkUserId: string, mess
 // Tampilkan Portofolio Investasi
 async function handleShowInvestments(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
+    await settleMaturedDeposits(clerkUserId);
     const investments = await db.investment.findMany({
         where: { userId: clerkUserId },
         orderBy: { createdAt: "desc" },
@@ -439,6 +445,17 @@ async function handleShowInvestments(chatId: number | string, clerkUserId: strin
                         : days > 0
                             ? `${days} hari lagi`
                             : "Sudah cair";
+            const interest = calculateDepositInterest({
+                amount: inv.amount,
+                interestRate: inv.interestRate,
+                startDate: inv.startDate,
+                maturityDate: inv.maturityDate,
+                tenor: inv.tenor,
+                taxRate: inv.taxRate,
+            });
+            if (interest) {
+                msg += `   📈 <b>Bunga:</b> ${inv.interestRate}% p.a. • Bersih <code>+${formatRupiah(interest.netInterest)}</code> → Cair <code>${formatRupiah(interest.totalMaturityAmount)}</code>\n`;
+            }
             msg += `   🎯 <b>Cair:</b> ${formatDateIndoShort(inv.maturityDate)}${statusText ? ` <i>(${statusText})</i>` : ""}\n`;
         }
         msg += `\n`;
@@ -453,6 +470,7 @@ async function handleShowInvestments(chatId: number | string, clerkUserId: strin
 // Tampilkan Daftar Deposito Bank Digital & Jadwal Cair
 async function handleShowDeposits(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
+    await settleMaturedDeposits(clerkUserId);
     const deposits = await db.investment.findMany({
         where: { userId: clerkUserId, type: "Deposito" },
         orderBy: [{ maturityDate: "asc" }, { createdAt: "desc" }],
@@ -472,6 +490,7 @@ async function handleShowDeposits(chatId: number | string, clerkUserId: string, 
     }
 
     const totalDeposits = deposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    let totalNetInterest = 0;
     let msg = `🏦 <b>Daftar Deposito Anda (${deposits.length}):</b>\n\n`;
     for (const d of deposits) {
         const days = getDaysUntilMaturity(d.maturityDate);
@@ -483,15 +502,31 @@ async function handleShowDeposits(chatId: number | string, clerkUserId: string, 
             else if (days <= 3) badge = `🟠 Cair ${days} hari lagi`;
             else badge = `⏳ Cair ${days} hari lagi`;
         }
+        const interest = calculateDepositInterest({
+            amount: d.amount,
+            interestRate: d.interestRate,
+            startDate: d.startDate,
+            maturityDate: d.maturityDate,
+            tenor: d.tenor,
+            taxRate: d.taxRate,
+        });
+        if (interest) totalNetInterest += interest.netInterest;
         msg += `• <b>${d.name}</b> — <b>${d.platform}</b>\n`;
-        msg += `   💰 <code>${formatRupiah(d.amount)}</code>${d.tenor ? ` • ${getTenorLabel(d.tenor)}` : ""}\n`;
+        msg += `   💰 Pokok: <code>${formatRupiah(d.amount)}</code>${d.tenor ? ` • ${getTenorLabel(d.tenor)}` : ""}${d.interestRate ? ` • ${d.interestRate}% p.a.` : ""}\n`;
+        if (interest) {
+            msg += `   📈 Bunga bersih: <code>+${formatRupiah(interest.netInterest)}</code> • Total cair: <code>${formatRupiah(interest.totalMaturityAmount)}</code>\n`;
+        }
         if (d.startDate && d.maturityDate) {
             msg += `   📅 ${formatDateIndoShort(d.startDate)} → <b>${formatDateIndoShort(d.maturityDate)}</b>\n`;
         }
         msg += `   ${badge}\n\n`;
     }
     msg += `━━━━━━━━━━━━━━━━━━━\n`;
-    msg += `💵 <b>Total Deposito:</b> <code>${formatRupiah(totalDeposits)}</code>\n`;
+    msg += `💵 <b>Total Pokok Deposito:</b> <code>${formatRupiah(totalDeposits)}</code>\n`;
+    if (totalNetInterest > 0) {
+        msg += `✨ <b>Estimasi Total Bunga Bersih:</b> <code>+${formatRupiah(totalNetInterest)}</code>\n`;
+        msg += `🎯 <b>Estimasi Total Cair:</b> <code>${formatRupiah(totalDeposits + totalNetInterest)}</code>\n`;
+    }
     msg += `🔔 <i>Notifikasi otomatis dikirim H-3, H-1, dan hari-H pencairan.</i>`;
 
     await sendTelegramMessage(chatId, msg, messageId, MAIN_MENU_KEYBOARD);
@@ -536,6 +571,7 @@ async function handleShowHistory(chatId: number | string, clerkUserId: string, m
 // Tampilkan Rincian Saldo
 async function handleShowSaldo(chatId: number | string, clerkUserId: string, messageId?: number) {
     await sendChatAction(chatId, "typing");
+    await settleMaturedDeposits(clerkUserId);
     const transactions = await db.transaction.findMany({
         where: { userId: clerkUserId },
     });
@@ -1492,10 +1528,10 @@ KEMUNGKINAN INTENT:
    - "beli 10 lot bbri di ajaib 4.5jt pake mandiri" -> investmentName: "BBRI", investmentPlatform: "Ajaib", investmentType: "Saham", amount: 4500000, investmentUnits: 10, fundingAccount: "Mandiri"
    - "beli emas antam 2 gram 2.6jt di bca" -> investmentName: "Emas Antam", investmentPlatform: "Emas", investmentType: "Emas", amount: 2600000, investmentUnits: 2, fundingAccount: "BCA"
    - "investasi sbn sr021 2jt di bca" -> investmentName: "SBN SR021", investmentPlatform: "BCA", investmentType: "Obligasi", amount: 2000000, fundingAccount: "BCA"
-   - "deposito jago 5jt tenor 3 bulan" -> investmentName: "Deposito Jago", investmentPlatform: "Jago", investmentType: "Deposito", amount: 5000000, tenor: "3m", startDate: "${todayStr}"
-   - "deposit bank saqu 2jt 1 bulan mulai kemarin" -> investmentName: "Deposito Bank Saqu", investmentPlatform: "Bank Saqu", investmentType: "Deposito", amount: 2000000, tenor: "1m", startDate: (tanggal H-1)
-   - "deposito krom bank 10jt 6 bulan dari 2026-10-01" -> investmentName: "Deposito Krom Bank", investmentPlatform: "Krom Bank", investmentType: "Deposito", amount: 10000000, tenor: "6m", startDate: "2026-10-01"
-   - "deposito seabank 1jt 14 hari" -> investmentName: "Deposito SeaBank", investmentPlatform: "SeaBank", investmentType: "Deposito", amount: 1000000, tenor: "14d", startDate: "${todayStr}"
+   - "deposito jago 5jt tenor 3 bulan bunga 6%" -> investmentName: "Deposito Jago", investmentPlatform: "Jago", investmentType: "Deposito", amount: 5000000, tenor: "3m", interestRate: 6, taxRate: 20, startDate: "${todayStr}", deductFromAccount: true
+   - "deposit bank saqu 2jt 1 bulan bunga 6.5% mulai kemarin" -> investmentName: "Deposito Bank Saqu", investmentPlatform: "Bank Saqu", investmentType: "Deposito", amount: 2000000, tenor: "1m", interestRate: 6.5, taxRate: 20, startDate: (tanggal H-1), deductFromAccount: true
+   - "deposito krom bank 10jt 6 bulan bunga 8.75% tanpa pajak dari 2026-10-01" -> investmentName: "Deposito Krom Bank", investmentPlatform: "Krom Bank", investmentType: "Deposito", amount: 10000000, tenor: "6m", interestRate: 8.75, taxRate: 0, startDate: "2026-10-01", deductFromAccount: true
+   - "deposito seabank 1jt 14 hari" -> investmentName: "Deposito SeaBank", investmentPlatform: "SeaBank", investmentType: "Deposito", amount: 1000000, tenor: "14d", startDate: "${todayStr}", deductFromAccount: true
    Format JSON:
    {
      "action": "investment",
@@ -1507,6 +1543,9 @@ KEMUNGKINAN INTENT:
      "fundingAccount": string (opsional, nama rekening/e-wallet sumber dana jika disebutkan misal "pake bca" -> "BCA", jika tidak ada isi null),
      "startDate": string (khusus Deposito, format YYYY-MM-DD tanggal mulai deposit, default "${todayStr}"),
      "tenor": string (khusus Deposito, pilih salah satu: "14d", "1m", "3m", "6m", "12m", atau null jika bukan deposito/tidak disebut),
+     "interestRate": number (khusus Deposito, suku bunga % per tahun p.a. misal 6.5 atau 8.75, null jika tidak disebutkan),
+     "taxRate": number (khusus Deposito, 0 jika user sebut "tanpa pajak"/"bebas pajak", selain itu 20),
+     "deductFromAccount": boolean (khusus Deposito, true agar otomatis memotong saldo bank digital; false hanya jika user eksplisit bilang "jangan potong saldo"),
      "note": string (opsional, catatan tambahan),
      "date": string (format YYYY-MM-DD)
    }
@@ -1662,42 +1701,88 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 const platform = parsed.investmentPlatform && INVESTMENT_PLATFORMS.includes(parsed.investmentPlatform) ? parsed.investmentPlatform : (parsed.investmentPlatform || "Lainnya");
                 const type = parsed.investmentType && INVESTMENT_TYPES.includes(parsed.investmentType) ? parsed.investmentType : "Lainnya";
                 const units = parsed.investmentUnits && parsed.investmentUnits > 0 ? Number(parsed.investmentUnits) : null;
-                const fundingAccount = parsed.fundingAccount && ACCOUNT_OPTIONS.includes(parsed.fundingAccount) ? parsed.fundingAccount : null;
+                const explicitFundingAccount = parsed.fundingAccount && ACCOUNT_OPTIONS.includes(parsed.fundingAccount) ? parsed.fundingAccount : null;
                 const isDeposit = type === "Deposito";
                 const startDate = isDeposit ? normalizeDateUtc(parsed.startDate || parsed.date || new Date()) : null;
                 const tenor = isDeposit ? normalizeTenorFromText(parsed.tenor) : null;
                 const maturityDate = isDeposit && startDate && tenor ? calculateMaturityDate(startDate, tenor) : null;
+                const interestRate = isDeposit && parsed.interestRate !== undefined && parsed.interestRate !== null && Number(parsed.interestRate) > 0
+                    ? Number(parsed.interestRate)
+                    : null;
+                const taxRate = isDeposit
+                    ? (parsed.taxRate !== undefined && parsed.taxRate !== null ? Number(parsed.taxRate) : 20)
+                    : null;
+                const shouldDeduct = isDeposit
+                    ? parsed.deductFromAccount !== false
+                    : Boolean(explicitFundingAccount);
+                const fundingAccount = shouldDeduct
+                    ? (explicitFundingAccount || (isDeposit ? platform : null))
+                    : null;
 
-                // 1. Simpan ke database portofolio investasi
-                await db.investment.create({
-                    data: {
-                        userId: activeClerkUserId,
-                        name,
-                        platform,
-                        type,
-                        amount,
-                        units: units ?? undefined,
-                        note: parsed.note || null,
-                        startDate,
-                        tenor,
-                        maturityDate,
-                    },
-                });
+                // Simpan portofolio + potong saldo rekening (maks sebesar saldo tersedia agar tidak minus)
+                let deductedAmount = 0;
+                let wasCapped = false;
+                let createdInvId = 0;
 
-                // 2. Jika sumber rekening disebutkan, catat juga sebagai pengeluaran agar saldo rekening terpotong
-                if (fundingAccount) {
-                    await db.transaction.create({
+                await db.$transaction(async (tx) => {
+                    let transactionId: number | null = null;
+                    if (fundingAccount) {
+                        const cap = isDeposit
+                            ? await computeCappedDeduction(tx, activeClerkUserId, fundingAccount, amount)
+                            : { deductAmount: amount, availableBalance: amount, wasCapped: false };
+                        deductedAmount = cap.deductAmount;
+                        wasCapped = cap.wasCapped;
+
+                        if (cap.deductAmount > 0) {
+                            const createdTx = await tx.transaction.create({
+                                data: {
+                                    description: `${isDeposit ? "Deposito" : "Investasi"} ${name} (${platform})${cap.wasCapped ? " [Saldo habis]" : ""}`,
+                                    amount: cap.deductAmount,
+                                    type: "expense",
+                                    account: fundingAccount,
+                                    category: "Investasi & Saham",
+                                    date: isDeposit && startDate ? startDate : transDate,
+                                    userId: activeClerkUserId,
+                                },
+                            });
+                            transactionId = createdTx.id;
+                        }
+                    }
+
+                    const createdInv = await tx.investment.create({
                         data: {
-                            description: `Investasi ${name} (${platform})`,
-                            amount,
-                            type: "expense",
-                            account: fundingAccount,
-                            category: "Investasi & Saham",
-                            date: transDate,
                             userId: activeClerkUserId,
+                            name,
+                            platform,
+                            type,
+                            amount,
+                            units: units ?? undefined,
+                            note: parsed.note || null,
+                            startDate,
+                            tenor,
+                            maturityDate,
+                            interestRate,
+                            taxRate,
+                            fundingAccount,
+                            transactionId,
                         },
                     });
-                }
+                    createdInvId = createdInv.id;
+                });
+
+                const settledNow = isDeposit && maturityDate ? await settleMaturedDeposits(activeClerkUserId) : [];
+                const autoSettled = settledNow.find((s) => s.investmentId === createdInvId);
+
+                const interestBreakdown = isDeposit
+                    ? calculateDepositInterest({
+                        amount,
+                        interestRate,
+                        startDate,
+                        maturityDate,
+                        tenor,
+                        taxRate,
+                    })
+                    : null;
 
                 let replyMsg = isDeposit
                     ? `🏦 <b>Deposito Berhasil Dicatat!</b>\n\n`
@@ -1705,13 +1790,22 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                 replyMsg += `🏷️ <b>Aset / Produk:</b> <b>${name}</b>\n` +
                     `🏢 <b>${isDeposit ? "Bank Digital" : "Platform"}:</b> ${platform}\n` +
                     `📊 <b>Tipe:</b> ${type}\n` +
-                    `💰 <b>Nominal:</b> <code>${formatRupiah(amount)}</code>\n`;
+                    `💰 <b>${isDeposit ? "Pokok" : "Nilai Investasi"}:</b> <code>${formatRupiah(amount)}</code>\n`;
 
                 if (units) {
                     replyMsg += `📦 <b>Jumlah Unit:</b> ${units}\n`;
                 }
                 if (isDeposit && tenor) {
                     replyMsg += `⏳ <b>Tenor:</b> ${getTenorLabel(tenor)}\n`;
+                }
+                if (isDeposit && interestRate && interestBreakdown) {
+                    replyMsg += `📈 <b>Bunga:</b> ${interestRate}% p.a. (${interestBreakdown.durationDays} hari)\n`;
+                    replyMsg += `   • Kotor: <code>${formatRupiah(interestBreakdown.grossInterest)}</code>\n`;
+                    if (interestBreakdown.taxRate > 0) {
+                        replyMsg += `   • Pajak (${interestBreakdown.taxRate}%): <code>-${formatRupiah(interestBreakdown.taxAmount)}</code>\n`;
+                    }
+                    replyMsg += `   • <b>Bunga Bersih:</b> <code>+${formatRupiah(interestBreakdown.netInterest)}</code>\n`;
+                    replyMsg += `💵 <b>Estimasi Total Cair:</b> <code>${formatRupiah(interestBreakdown.totalMaturityAmount)}</code>\n`;
                 }
                 if (isDeposit && startDate) {
                     replyMsg += `📅 <b>Tanggal Mulai:</b> ${formatDateIndoShort(startDate)}\n`;
@@ -1720,7 +1814,14 @@ KEMBALIKAN HANYA JSON MURNI TANPA BACKTICK, TANPA MARKDOWN.`;
                     replyMsg += `🎯 <b>Jatuh Tempo (Cair):</b> <b>${formatDateIndoShort(maturityDate)}</b>\n`;
                 }
                 if (fundingAccount) {
-                    replyMsg += `🏦 <b>Sumber Dana:</b> Terpotong dari <b>${fundingAccount}</b> (Kategori: Investasi & Saham)\n`;
+                    if (wasCapped) {
+                        replyMsg += `🏦 <b>Sumber Dana:</b> Saldo <b>${fundingAccount}</b> dipotong <code>${formatRupiah(deductedAmount)}</code> (saldo menjadi <b>Rp 0</b>, tidak minus).\n`;
+                    } else if (deductedAmount > 0) {
+                        replyMsg += `🏦 <b>Sumber Dana:</b> Terpotong dari <b>${fundingAccount}</b> (Kategori: Investasi & Saham)\n`;
+                    }
+                }
+                if (autoSettled) {
+                    replyMsg += `✅ <b>Sudah Jatuh Tempo:</b> <code>${formatRupiah(autoSettled.totalPayout)}</code> otomatis masuk kembali ke <b>${autoSettled.payoutAccount}</b>!\n`;
                 }
                 replyMsg += isDeposit
                     ? `\n🔔 <i>Pengingat cair dikirim otomatis H-3, H-1, & hari-H. Ketik /deposito untuk cek semua deposito.</i>`

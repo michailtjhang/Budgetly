@@ -39,6 +39,7 @@ import {
     DIGITAL_BANKS,
     INVESTMENT_PLATFORMS,
     INVESTMENT_TYPES,
+    calculateDepositInterest,
     calculateMaturityDate,
     formatDateIndoShort,
     formatDateInput,
@@ -67,6 +68,13 @@ interface Investment {
     startDate?: string | null;
     tenor?: string | null;
     maturityDate?: string | null;
+    interestRate?: number | null;
+    taxRate?: number | null;
+    fundingAccount?: string | null;
+    transactionId?: number | null;
+    maturedAt?: string | null;
+    payoutTransactionId?: number | null;
+    interestTransactionId?: number | null;
 }
 
 interface Schedule {
@@ -245,6 +253,10 @@ export default function Dashboard() {
     const [invUnits, setInvUnits] = useState<number | "">("");
     const [invStartDate, setInvStartDate] = useState(new Date().toISOString().split("T")[0]);
     const [invTenor, setInvTenor] = useState("1m");
+    const [invInterestRate, setInvInterestRate] = useState<string>("");
+    const [invTaxEnabled, setInvTaxEnabled] = useState(true);
+    const [invDeductAccount, setInvDeductAccount] = useState(true);
+    const [invFundingAccount, setInvFundingAccount] = useState("Jago");
     const [editingInvId, setEditingInvId] = useState<number | null>(null);
     const [invFilterType, setInvFilterType] = useState("all");
     const [invFilterPlatform, setInvFilterPlatform] = useState("all");
@@ -286,16 +298,31 @@ export default function Dashboard() {
     }, []);
 
     useEffect(() => {
+        // Ambil investments dulu agar deposito jatuh tempo otomatis cair sebelum saldo transaksi dimuat
         Promise.all([fetch("/api/investments"), fetch("/api/schedules")])
             .then(async ([investmentRes, scheduleRes]) => {
-                setInvestments(await investmentRes.json());
-                setSchedules(await scheduleRes.json());
+                const invData = await investmentRes.json();
+                setInvestments(Array.isArray(invData) ? invData : []);
+                const schData = await scheduleRes.json();
+                setSchedules(Array.isArray(schData) ? schData : []);
+                // Refresh transaksi untuk memastikan pencairan deposito otomatis tercermin di saldo
+                await refreshTransactions();
             })
             .catch(() => {
                 setInvestments([]);
                 setSchedules([]);
             });
     }, []);
+
+    const refreshTransactions = async () => {
+        try {
+            const res = await fetch("/api/transactions");
+            const data = await res.json();
+            if (Array.isArray(data)) setTransactions(data);
+        } catch {
+            // ignore
+        }
+    };
 
     const resetInvestmentForm = () => {
         setEditingInvId(null);
@@ -304,6 +331,10 @@ export default function Dashboard() {
         setInvUnits("");
         setInvStartDate(new Date().toISOString().split("T")[0]);
         setInvTenor("1m");
+        setInvInterestRate("");
+        setInvTaxEnabled(true);
+        setInvDeductAccount(true);
+        setInvFundingAccount(invPlatform);
     };
 
     const handleEditInvestment = (inv: Investment) => {
@@ -315,12 +346,17 @@ export default function Dashboard() {
         setInvUnits(inv.units ?? "");
         setInvStartDate(inv.startDate ? formatDateInput(inv.startDate) : new Date().toISOString().split("T")[0]);
         setInvTenor(inv.tenor || "1m");
+        setInvInterestRate(inv.interestRate !== null && inv.interestRate !== undefined ? String(inv.interestRate) : "");
+        setInvTaxEnabled((inv.taxRate ?? 20) > 0);
+        setInvDeductAccount(Boolean(inv.transactionId));
+        setInvFundingAccount(inv.fundingAccount || inv.platform);
         invFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     };
 
     const saveInvestment = async () => {
         if (!invName || !invAmount) return;
         setInvLoading(true);
+        const parsedRate = invInterestRate.trim() !== "" ? Number(invInterestRate.replace(",", ".")) : null;
         const payload = {
             name: invName,
             platform: invPlatform,
@@ -329,6 +365,10 @@ export default function Dashboard() {
             units: invUnits ? Number(invUnits) : null,
             startDate: invType === "Deposito" ? invStartDate || null : null,
             tenor: invType === "Deposito" ? invTenor || null : null,
+            interestRate: invType === "Deposito" && parsedRate !== null && !Number.isNaN(parsedRate) ? parsedRate : null,
+            taxRate: invType === "Deposito" ? (invTaxEnabled ? 20 : 0) : null,
+            deductFromAccount: invType === "Deposito" ? invDeductAccount : false,
+            fundingAccount: invType === "Deposito" && invDeductAccount ? (invFundingAccount || invPlatform) : null,
         };
         try {
             const res = editingInvId
@@ -350,6 +390,8 @@ export default function Dashboard() {
                     setInvestments([saved, ...investments]);
                 }
                 resetInvestmentForm();
+                // Sinkronkan saldo akun & riwayat transaksi setelah deposito memotong saldo
+                await refreshTransactions();
             } else {
                 const err = await res.json().catch(() => ({}));
                 alert("Gagal menyimpan portofolio: " + (err.error || "Unknown error"));
@@ -364,6 +406,17 @@ export default function Dashboard() {
         ? calculateMaturityDate(invStartDate, invTenor)
         : null;
     const previewDaysLeft = previewMaturityDate ? getDaysUntilMaturity(previewMaturityDate) : null;
+    const previewRateNum = invInterestRate.trim() !== "" ? Number(invInterestRate.replace(",", ".")) : 0;
+    const previewInterest = invType === "Deposito" && Number(invAmount) > 0 && previewRateNum > 0
+        ? calculateDepositInterest({
+            amount: Number(invAmount),
+            interestRate: previewRateNum,
+            startDate: invStartDate,
+            maturityDate: previewMaturityDate,
+            tenor: invTenor,
+            taxRate: invTaxEnabled ? 20 : 0,
+        })
+        : null;
 
     const availableDepositPlatforms = Array.from(
         new Set([...DIGITAL_BANKS.slice(0, 8), ...investments.filter((i) => i.type === "Deposito").map((i) => i.platform)])
@@ -379,6 +432,17 @@ export default function Dashboard() {
     });
     const allDeposits = investments.filter((inv) => inv.type === "Deposito");
     const totalDepositsAmount = allDeposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const totalDepositsNetInterest = allDeposits.reduce((sum, d) => {
+        const info = calculateDepositInterest({
+            amount: d.amount,
+            interestRate: d.interestRate,
+            startDate: d.startDate,
+            maturityDate: d.maturityDate,
+            tenor: d.tenor,
+            taxRate: d.taxRate,
+        });
+        return sum + (info ? info.netInterest : 0);
+    }, 0);
     const upcomingDepositsCount = allDeposits.filter((d) => {
         const days = getDaysUntilMaturity(d.maturityDate);
         return days !== null && days >= 0 && days <= 7;
@@ -899,12 +963,16 @@ export default function Dashboard() {
 
                         {/* Ringkasan Cepat Deposito */}
                         {allDeposits.length > 0 && (
-                            <div className="grid grid-cols-2 gap-2 mb-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
                                 <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
-                                    <p className="text-[11px] font-medium text-emerald-700">Total Deposito ({allDeposits.length})</p>
+                                    <p className="text-[11px] font-medium text-emerald-700">Pokok Deposito ({allDeposits.length})</p>
                                     <p className="text-sm font-bold text-emerald-900 mt-0.5">Rp {formatRupiah(totalDepositsAmount)}</p>
                                 </div>
-                                <div className={`rounded-xl border p-3 ${upcomingDepositsCount > 0 ? "bg-amber-50 border-amber-200" : "bg-gray-50 border-gray-100"}`}>
+                                <div className="rounded-xl bg-indigo-50 border border-indigo-100 p-3">
+                                    <p className="text-[11px] font-medium text-indigo-700">Est. Bunga Bersih</p>
+                                    <p className="text-sm font-bold text-indigo-900 mt-0.5">+Rp {formatRupiah(totalDepositsNetInterest)}</p>
+                                </div>
+                                <div className={`col-span-2 sm:col-span-1 rounded-xl border p-3 ${upcomingDepositsCount > 0 ? "bg-amber-50 border-amber-200" : "bg-gray-50 border-gray-100"}`}>
                                     <p className={`text-[11px] font-medium ${upcomingDepositsCount > 0 ? "text-amber-700" : "text-gray-500"}`}>Cair ≤ 7 Hari</p>
                                     <p className={`text-sm font-bold mt-0.5 ${upcomingDepositsCount > 0 ? "text-amber-900" : "text-gray-700"}`}>
                                         {upcomingDepositsCount > 0 ? `${upcomingDepositsCount} deposito` : "Belum ada"}
@@ -930,6 +998,7 @@ export default function Dashboard() {
                                         setInvType(nextType);
                                         if (nextType === "Deposito" && !DIGITAL_BANKS.includes(invPlatform)) {
                                             setInvPlatform("Jago");
+                                            if (!editingInvId) setInvFundingAccount("Jago");
                                         }
                                     }}
                                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
@@ -943,7 +1012,13 @@ export default function Dashboard() {
                                 <label className="block text-[11px] text-gray-500 mb-1">{invType === "Deposito" ? "Bank Digital" : "Platform"}</label>
                                 <select
                                     value={invPlatform}
-                                    onChange={(e) => setInvPlatform(e.target.value)}
+                                    onChange={(e) => {
+                                        const nextPlatform = e.target.value;
+                                        setInvPlatform(nextPlatform);
+                                        if (invType === "Deposito" && (!editingInvId || invFundingAccount === invPlatform)) {
+                                            setInvFundingAccount(nextPlatform);
+                                        }
+                                    }}
                                     className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
                                 >
                                     {(invType === "Deposito" ? DIGITAL_BANKS : INVESTMENT_PLATFORMS).map((option) => (
@@ -968,17 +1043,32 @@ export default function Dashboard() {
                                 />
                             )}
 
-                            {/* Pengaturan Tanggal Mulai & Tenor khusus Deposito */}
+                            {/* Pengaturan Tanggal Mulai, Tenor, Bunga & Potong Saldo khusus Deposito */}
                             {invType === "Deposito" && (
                                 <div className="col-span-2 space-y-2.5 p-3 rounded-xl bg-indigo-50/60 border border-indigo-100">
-                                    <div>
-                                        <label className="block text-[11px] font-medium text-indigo-900 mb-1">Tanggal Mulai Deposit</label>
-                                        <input
-                                            type="date"
-                                            value={invStartDate}
-                                            onChange={(e) => setInvStartDate(e.target.value)}
-                                            className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-sm"
-                                        />
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-indigo-900 mb-1">Tanggal Mulai</label>
+                                            <input
+                                                type="date"
+                                                value={invStartDate}
+                                                onChange={(e) => setInvStartDate(e.target.value)}
+                                                className="w-full px-2.5 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-medium text-indigo-900 mb-1">Bunga (% p.a.)</label>
+                                            <input
+                                                type="number"
+                                                step="0.05"
+                                                min="0"
+                                                max="100"
+                                                value={invInterestRate}
+                                                onChange={(e) => setInvInterestRate(e.target.value)}
+                                                placeholder="cth: 7.5"
+                                                className="w-full px-2.5 py-2 rounded-xl border border-indigo-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-xs"
+                                            />
+                                        </div>
                                     </div>
                                     <div>
                                         <label className="block text-[11px] font-medium text-indigo-900 mb-1.5">Durasi / Tenor</label>
@@ -998,21 +1088,103 @@ export default function Dashboard() {
                                             ))}
                                         </div>
                                     </div>
-                                    {previewMaturityDate && (
-                                        <div className="flex items-center justify-between text-xs bg-white rounded-xl px-3 py-2 border border-indigo-100">
-                                            <span className="text-gray-600">Estimasi Cair:</span>
-                                            <span className="font-bold text-indigo-700">
-                                                {formatDateIndoShort(previewMaturityDate)}
-                                                {previewDaysLeft !== null && (
-                                                    <span className="font-medium text-gray-500 ml-1">
-                                                        ({previewDaysLeft === 0
-                                                            ? "hari ini"
-                                                            : previewDaysLeft > 0
-                                                                ? `${previewDaysLeft} hr lagi`
-                                                                : `lewat ${Math.abs(previewDaysLeft)} hr`})
+
+                                    <label className="flex items-center gap-2 text-xs text-indigo-900 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={invTaxEnabled}
+                                            onChange={(e) => setInvTaxEnabled(e.target.checked)}
+                                            className="rounded border-indigo-300 text-indigo-600 focus:ring-indigo-500"
+                                        />
+                                        <span>Potong pajak bunga deposito 20% (estimasi bersih)</span>
+                                    </label>
+
+                                    <div className="space-y-1.5 pt-1 border-t border-indigo-100">
+                                        <label className="flex items-center gap-2 text-xs text-indigo-900 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={invDeductAccount}
+                                                onChange={(e) => setInvDeductAccount(e.target.checked)}
+                                                className="rounded border-indigo-300 text-emerald-600 focus:ring-emerald-500"
+                                            />
+                                            <span>Potong saldo otomatis dari akun</span>
+                                        </label>
+                                        {invDeductAccount && (
+                                            <>
+                                                <select
+                                                    value={invFundingAccount}
+                                                    onChange={(e) => setInvFundingAccount(e.target.value)}
+                                                    className="w-full px-3 py-1.5 rounded-xl border border-indigo-200 bg-white text-xs text-gray-800"
+                                                    aria-label="Akun sumber yang dipotong"
+                                                >
+                                                    {Array.from(new Set([invPlatform, ...DIGITAL_BANKS, ...ACCOUNT_OPTIONS])).map((acc) => (
+                                                        <option key={acc} value={acc}>
+                                                            {acc} (Saldo: Rp {formatRupiah(accountBalances[acc] || 0)})
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                {(() => {
+                                                    const targetAcc = invFundingAccount || invPlatform;
+                                                    const editingInv = editingInvId ? investments.find((i) => i.id === editingInvId) : null;
+                                                    const prevDeducted = editingInv && editingInv.transactionId && editingInv.fundingAccount === targetAcc
+                                                        ? Number(transactions.find((t) => t.id === editingInv.transactionId)?.amount || 0)
+                                                        : 0;
+                                                    const availableBal = Math.max(0, (accountBalances[targetAcc] || 0) + prevDeducted);
+                                                    const reqAmt = Number(invAmount) || 0;
+                                                    if (reqAmt > 0 && reqAmt > availableBal) {
+                                                        return (
+                                                            <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                                                                Saldo <b>{targetAcc}</b> hanya <b>Rp {formatRupiah(availableBal)}</b> → dipotong jadi <b>Rp 0</b> (tidak minus). Pokok deposito tetap tercatat <b>Rp {formatRupiah(reqAmt)}</b> dan masuk kembali saat jatuh tempo.
+                                                            </p>
+                                                        );
+                                                    }
+                                                    return null;
+                                                })()}
+                                            </>
+                                        )}
+                                    </div>
+
+                                    {(previewMaturityDate || previewInterest) && (
+                                        <div className="text-xs bg-white rounded-xl p-3 border border-indigo-100 space-y-1">
+                                            {previewMaturityDate && (
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-gray-600">Estimasi Cair:</span>
+                                                    <span className="font-bold text-indigo-700">
+                                                        {formatDateIndoShort(previewMaturityDate)}
+                                                        {previewDaysLeft !== null && (
+                                                            <span className="font-medium text-gray-500 ml-1">
+                                                                ({previewDaysLeft === 0
+                                                                    ? "hari ini"
+                                                                    : previewDaysLeft > 0
+                                                                        ? `${previewDaysLeft} hr lagi`
+                                                                        : `lewat ${Math.abs(previewDaysLeft)} hr`})
+                                                            </span>
+                                                        )}
                                                     </span>
-                                                )}
-                                            </span>
+                                                </div>
+                                            )}
+                                            {previewInterest && (
+                                                <>
+                                                    <div className="flex items-center justify-between text-[11px] text-gray-500">
+                                                        <span>Bunga kotor ({previewInterest.durationDays} hr)</span>
+                                                        <span>+Rp {formatRupiah(previewInterest.grossInterest)}</span>
+                                                    </div>
+                                                    {previewInterest.taxRate > 0 && (
+                                                        <div className="flex items-center justify-between text-[11px] text-rose-500">
+                                                            <span>Pajak bunga ({previewInterest.taxRate}%)</span>
+                                                            <span>-Rp {formatRupiah(previewInterest.taxAmount)}</span>
+                                                        </div>
+                                                    )}
+                                                    <div className="flex items-center justify-between text-[11px] font-semibold text-emerald-700">
+                                                        <span>Bunga bersih</span>
+                                                        <span>+Rp {formatRupiah(previewInterest.netInterest)}</span>
+                                                    </div>
+                                                    <div className="flex items-center justify-between pt-1 border-t border-gray-100 font-bold text-gray-900">
+                                                        <span>Total Cair</span>
+                                                        <span>Rp {formatRupiah(previewInterest.totalMaturityAmount)}</span>
+                                                    </div>
+                                                </>
+                                            )}
                                         </div>
                                     )}
                                     <p className="text-[11px] text-indigo-700/80 flex items-center gap-1">
@@ -1108,12 +1280,25 @@ export default function Dashboard() {
                                 {filteredInvestments.map((inves) => {
                                     const isDeposit = inves.type === "Deposito";
                                     const daysLeft = isDeposit ? getDaysUntilMaturity(inves.maturityDate) : null;
+                                    const interestInfo = isDeposit
+                                        ? calculateDepositInterest({
+                                            amount: inves.amount,
+                                            interestRate: inves.interestRate,
+                                            startDate: inves.startDate,
+                                            maturityDate: inves.maturityDate,
+                                            tenor: inves.tenor,
+                                            taxRate: inves.taxRate,
+                                        })
+                                        : null;
                                     let statusClass = "bg-gray-100 text-gray-600";
                                     let statusLabel = "";
                                     if (isDeposit) {
                                         if (daysLeft === null) {
                                             statusClass = "bg-amber-100 text-amber-800";
                                             statusLabel = "Atur tgl mulai & tenor";
+                                        } else if (inves.maturedAt) {
+                                            statusClass = "bg-emerald-100 text-emerald-800";
+                                            statusLabel = `Sudah cair • Masuk ke ${inves.fundingAccount || inves.platform}`;
                                         } else if (daysLeft < 0) {
                                             statusClass = "bg-slate-200 text-slate-700";
                                             statusLabel = `Sudah cair (${Math.abs(daysLeft)} hr lalu)`;
@@ -1144,7 +1329,19 @@ export default function Dashboard() {
                                                         <span className="text-[11px] text-gray-500">
                                                             {inves.type}{inves.units ? ` • ${inves.units} unit` : ""}{inves.tenor ? ` • ${getTenorLabel(inves.tenor)}` : ""}
                                                         </span>
+                                                        {isDeposit && inves.interestRate ? (
+                                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800">
+                                                                {inves.interestRate}% p.a.
+                                                            </span>
+                                                        ) : null}
                                                     </div>
+                                                    {isDeposit && interestInfo && (
+                                                        <p className="text-[11px] text-gray-600 mt-1.5">
+                                                            Bunga bersih <b className="text-emerald-700">+Rp {formatRupiah(interestInfo.netInterest)}</b>
+                                                            {interestInfo.taxRate > 0 && <span className="text-gray-400"> (pajak {interestInfo.taxRate}%)</span>}
+                                                            {" • "}Total cair <b className="text-gray-900">Rp {formatRupiah(interestInfo.totalMaturityAmount)}</b>
+                                                        </p>
+                                                    )}
                                                     {isDeposit && (
                                                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
                                                             {inves.startDate && inves.maturityDate && (
@@ -1160,6 +1357,11 @@ export default function Dashboard() {
                                                             >
                                                                 {statusLabel}
                                                             </button>
+                                                            {inves.transactionId && inves.fundingAccount && (
+                                                                <span className="text-[10px] text-gray-500">
+                                                                    • Terpotong dari {inves.fundingAccount}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
@@ -1169,14 +1371,27 @@ export default function Dashboard() {
                                                         type="button"
                                                         onClick={() => handleEditInvestment(inves)}
                                                         className="p-1.5 text-indigo-500 hover:bg-indigo-100 rounded-lg transition-colors"
-                                                        title="Edit / Atur Tanggal & Tenor"
+                                                        title="Edit / Atur Tanggal, Tenor & Bunga"
                                                         aria-label={`Edit ${inves.name}`}
                                                     >
                                                         <Pencil className="w-3.5 h-3.5" />
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => { if (confirm("Hapus portofolio ini?")) fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then((res) => { if (res.ok) setInvestments(investments.filter((item) => item.id !== inves.id)); }); }}
+                                                        onClick={() => {
+                                                            const hasLinkedTx = Boolean(inves.transactionId || inves.payoutTransactionId || inves.interestTransactionId);
+                                                            const msg = hasLinkedTx
+                                                                ? "Hapus portofolio ini? Transaksi potong saldo / pencairan terkait juga akan dihapus agar saldo tetap akurat."
+                                                                : "Hapus portofolio ini?";
+                                                            if (confirm(msg)) {
+                                                                fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then(async (res) => {
+                                                                    if (res.ok) {
+                                                                        setInvestments(investments.filter((item) => item.id !== inves.id));
+                                                                        if (hasLinkedTx) await refreshTransactions();
+                                                                    }
+                                                                });
+                                                            }
+                                                        }}
                                                         className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
                                                         title="Hapus"
                                                         aria-label={`Hapus ${inves.name}`}

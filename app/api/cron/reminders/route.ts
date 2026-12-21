@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { sendNotification, setVapidDetails } from "web-push";
 import { db } from "@/lib/db";
-import { formatDateIndoShort, getTenorLabel, getTodayWibUtc } from "@/lib/deposit";
+import { calculateDepositInterest, formatDateIndoShort, getTenorLabel, getTodayWibUtc } from "@/lib/deposit";
+import { settleMaturedDeposits } from "@/lib/deposit-settlement";
 
 export const dynamic = "force-dynamic";
 
@@ -124,21 +125,62 @@ export async function GET(req: Request) {
     }
   }
 
-  // 2) Pengingat Deposito Jatuh Tempo (H-3, H-1, dan H-0 WIB)
-  const targetOffsets = [0, 1, 3];
-  const dayStart = new Date(todayWibUtc.getTime());
+  // 2) Otomatis cairkan deposito yang sudah jatuh tempo (<= hari ini WIB) & kirim notif
+  const settledDeposits = await settleMaturedDeposits();
+  let depositPushSent = 0;
+  let depositTeleSent = 0;
+  let depositMatched = 0;
+
+  for (const s of settledDeposits) {
+    depositMatched++;
+    const tenorText = s.tenor ? getTenorLabel(s.tenor) : "-";
+    const title = "💰 Deposito cair & masuk ke akun!";
+    const body = s.netInterest > 0
+      ? `${s.name} (${s.platform} • ${tenorText}) • +Rp ${formatRupiah(s.totalPayout)} masuk ke ${s.payoutAccount} (bunga bersih +Rp ${formatRupiah(s.netInterest)})`
+      : `${s.name} (${s.platform} • ${tenorText}) • +Rp ${formatRupiah(s.principalAmount)} masuk kembali ke ${s.payoutAccount}`;
+
+    depositPushSent += await sendPushToUser(
+      s.userId,
+      JSON.stringify({
+        title,
+        body,
+        url: "/dashboard",
+        tag: `deposit-settled-${s.investmentId}`,
+      }),
+      canPush
+    );
+
+    const teleIds = await getTelegramIdsForUser(s.userId);
+    const interestLines = s.netInterest > 0
+      ? `📈 <b>Bunga Bersih:</b> <code>+Rp ${formatRupiah(s.netInterest)}</code>${s.interestRate ? ` (${s.interestRate}% p.a.)` : ""}\n`
+      : "";
+    const teleText =
+      `<b>${title}</b>\n\n` +
+      `🏦 <b>Bank Digital:</b> ${s.platform}\n` +
+      `📝 <b>Nama Deposito:</b> ${s.name}\n` +
+      `⏳ <b>Tenor:</b> ${tenorText}\n` +
+      `💰 <b>Pokok Masuk:</b> <code>+Rp ${formatRupiah(s.principalAmount)}</code>\n` +
+      interestLines +
+      `💵 <b>Total Masuk ke ${s.payoutAccount}:</b> <code>+Rp ${formatRupiah(s.totalPayout)}</code>\n` +
+      `🎯 <b>Tanggal Cair:</b> <b>${formatDateIndoShort(s.maturityDate)}</b>\n\n` +
+      `✅ <i>Saldo akun <b>${s.payoutAccount}</b> di Budgetly sudah otomatis bertambah!</i>`;
+    for (const tid of teleIds) {
+      if (await sendTelegramAlert(tid, teleText)) depositTeleSent++;
+    }
+  }
+
+  // 3) Pengingat Deposito Akan Cair (H-3 & H-1 WIB)
+  const targetOffsets = [1, 3];
+  const dayStart = new Date(todayWibUtc.getTime() + 86400_000);
   const dayEnd = new Date(todayWibUtc.getTime() + 4 * 86400_000); // eksklusif sampai akhir H+3
 
   const deposits = await db.investment.findMany({
     where: {
       type: "Deposito",
+      maturedAt: null,
       maturityDate: { gte: dayStart, lt: dayEnd },
     },
   });
-
-  let depositPushSent = 0;
-  let depositTeleSent = 0;
-  let depositMatched = 0;
 
   for (const d of deposits) {
     if (!d.maturityDate) continue;
@@ -161,7 +203,17 @@ export async function GET(req: Request) {
           : `🔔 Deposito cair ${diffDays} hari lagi`;
 
     const tenorText = d.tenor ? getTenorLabel(d.tenor) : "-";
-    const body = `${d.name} (${d.platform} • ${tenorText}) • Rp ${formatRupiah(d.amount)} • Cair ${formatDateIndoShort(d.maturityDate)}`;
+    const interest = calculateDepositInterest({
+      amount: d.amount,
+      interestRate: d.interestRate,
+      startDate: d.startDate,
+      maturityDate: d.maturityDate,
+      tenor: d.tenor,
+      taxRate: d.taxRate,
+    });
+    const body = interest
+      ? `${d.name} (${d.platform} • ${tenorText}) • Total cair Rp ${formatRupiah(interest.totalMaturityAmount)} (bunga bersih +Rp ${formatRupiah(interest.netInterest)})`
+      : `${d.name} (${d.platform} • ${tenorText}) • Rp ${formatRupiah(d.amount)} • Cair ${formatDateIndoShort(d.maturityDate)}`;
 
     depositPushSent += await sendPushToUser(
       d.userId,
@@ -175,12 +227,18 @@ export async function GET(req: Request) {
     );
 
     const teleIds = await getTelegramIdsForUser(d.userId);
+    const interestLines = interest
+      ? `📈 <b>Bunga:</b> ${d.interestRate}% p.a. (${interest.durationDays} hr)\n` +
+        `✨ <b>Bunga Bersih${interest.taxRate > 0 ? ` (setelah pajak ${interest.taxRate}%)` : ""}:</b> <code>+Rp ${formatRupiah(interest.netInterest)}</code>\n` +
+        `💵 <b>Estimasi Total Cair:</b> <code>Rp ${formatRupiah(interest.totalMaturityAmount)}</code>\n`
+      : "";
     const teleText =
       `<b>${statusLabel}</b>\n\n` +
       `🏦 <b>Bank Digital:</b> ${d.platform}\n` +
       `📝 <b>Nama Deposito:</b> ${d.name}\n` +
       `⏳ <b>Tenor:</b> ${tenorText}\n` +
-      `💰 <b>Nominal:</b> <code>Rp ${formatRupiah(d.amount)}</code>\n` +
+      `💰 <b>Pokok:</b> <code>Rp ${formatRupiah(d.amount)}</code>\n` +
+      interestLines +
       `📅 <b>Mulai:</b> ${d.startDate ? formatDateIndoShort(d.startDate) : "-"}\n` +
       `🎯 <b>Tanggal Cair:</b> <b>${formatDateIndoShort(d.maturityDate)}</b>\n\n` +
       `💡 <i>Cek aplikasi ${d.platform} jika ingin mencairkan atau mematikan perpanjangan otomatis (ARO).</i>`;

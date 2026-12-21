@@ -178,3 +178,67 @@ export function normalizeTenorFromText(input?: string | null): string | null {
     if (["12m", "12bln", "12bulan", "1thn", "1tahun", "365hari"].includes(s)) return "12m";
     return DEPOSIT_TENORS.some((t) => t.value === s) ? s : null;
 }
+
+export interface DepositInterestBreakdown {
+    durationDays: number;
+    grossInterest: number;
+    taxAmount: number;
+    netInterest: number;
+    totalMaturityAmount: number;
+    taxRate: number;
+}
+
+export function getTenorApproxDays(tenor?: string | null): number {
+    switch (tenor) {
+        case "14d": return 14;
+        case "1m": return 30;
+        case "3m": return 90;
+        case "6m": return 180;
+        case "12m": return 365;
+        default: return 30;
+    }
+}
+
+/**
+ * Hitung bunga deposito (basis 365 hari/tahun, mengikuti praktik bank digital Indonesia).
+ * Jika startDate & maturityDate tersedia, pakai selisih hari aktual.
+ */
+export function calculateDepositInterest(params: {
+    amount: number;
+    interestRate?: number | null;
+    startDate?: string | Date | null;
+    maturityDate?: string | Date | null;
+    tenor?: string | null;
+    taxRate?: number | null;
+}): DepositInterestBreakdown | null {
+    const amount = Number(params.amount) || 0;
+    const rate = Number(params.interestRate) || 0;
+    if (amount <= 0 || rate <= 0) return null;
+
+    let durationDays = getTenorApproxDays(params.tenor);
+    if (params.startDate && params.maturityDate) {
+        const s = normalizeDateUtc(params.startDate);
+        const m = normalizeDateUtc(params.maturityDate);
+        if (s && m && m.getTime() > s.getTime()) {
+            durationDays = Math.round((m.getTime() - s.getTime()) / 86400_000);
+        }
+    }
+
+    const taxRate = params.taxRate === undefined || params.taxRate === null
+        ? 20
+        : Math.max(0, Math.min(100, Number(params.taxRate) || 0));
+
+    const grossInterest = Math.round(amount * (rate / 100) * (durationDays / 365));
+    const taxAmount = Math.round(grossInterest * (taxRate / 100));
+    const netInterest = grossInterest - taxAmount;
+
+    return {
+        durationDays,
+        grossInterest,
+        taxAmount,
+        netInterest,
+        totalMaturityAmount: amount + netInterest,
+        taxRate,
+    };
+}
+
