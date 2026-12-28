@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { z } from "zod";
 import { calculateMaturityDate, normalizeDateUtc, normalizeTenorFromText } from "@/lib/deposit";
 import { computeCappedDeduction, settleMaturedDeposits } from "@/lib/deposit-settlement";
+import { notifyWhatsappDepositSettled } from "@/lib/fonnte";
 
 const investmentSchema = z.object({
   name: z.string().min(1),
@@ -24,7 +25,12 @@ export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Otomatis cairkan deposito yang sudah jatuh tempo / lewat waktu
-  await settleMaturedDeposits(user.id);
+  const settled = await settleMaturedDeposits(user.id);
+  if (settled.length > 0) {
+    await notifyWhatsappDepositSettled(settled).catch((err) =>
+      console.error("[Investments GET] WA notify error:", err)
+    );
+  }
   return NextResponse.json(await db.investment.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" } }));
 }
 

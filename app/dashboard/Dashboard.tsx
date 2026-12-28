@@ -32,10 +32,12 @@ import {
     Home,
     User,
     Bell,
-    Settings2
+    Settings2,
+    MessageCircle
 } from "lucide-react";
 import FinancialChart from "@/components/FinancialChart";
 import AccountSettingsModal, { type AccountSettingItem } from "@/components/AccountSettingsModal";
+import WhatsAppSettingsModal from "@/components/WhatsAppSettingsModal";
 import {
     DEPOSIT_TENORS,
     DIGITAL_BANKS,
@@ -188,6 +190,7 @@ export default function Dashboard() {
     // Telegram Bot Linking State
     const { user } = useUser();
     const [showTelegramModal, setShowTelegramModal] = useState(false);
+    const [showWhatsappModal, setShowWhatsappModal] = useState(false);
     const [copiedId, setCopiedId] = useState(false);
 
     // ⚙️ Pengaturan Bunga & Biaya Admin Akun
@@ -843,6 +846,16 @@ export default function Dashboard() {
                             >
                                 <Send className="w-3.5 h-3.5 text-sky-500" />
                                 <span className="hidden md:inline">Bot Telegram</span>
+                            </button>
+
+                            {/* WhatsApp Fonnte Notification Button */}
+                            <button
+                                onClick={() => setShowWhatsappModal(true)}
+                                className="flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-xl px-2.5 py-2 text-xs sm:text-sm font-semibold transition-all shadow-sm"
+                                title="Notifikasi Pencairan Deposito via WhatsApp (Fonnte)"
+                            >
+                                <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                                <span className="hidden md:inline">Notif WA</span>
                             </button>
 
                             <UserButton afterSignOutUrl="/" />
@@ -1519,6 +1532,11 @@ export default function Dashboard() {
                     <button onClick={() => setShowTelegramModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
                         <span className="w-10 h-10 rounded-xl bg-sky-50 flex items-center justify-center"><Send className="w-5 h-5 text-sky-500" /></span>
                         <span className="flex-1"><span className="block font-medium text-gray-900">Bot Telegram</span><span className="block text-xs text-gray-500">Sambungkan akun ke bot Telegram</span></span>
+                        <ChevronDown className="w-4 h-4 text-gray-400 -rotate-90" />
+                    </button>
+                    <button onClick={() => setShowWhatsappModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
+                        <span className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center"><MessageCircle className="w-5 h-5 text-emerald-600" /></span>
+                        <span className="flex-1"><span className="block font-medium text-gray-900">Notifikasi WhatsApp</span><span className="block text-xs text-gray-500">Kirim notif pencairan deposito via Fonnte</span></span>
                         <ChevronDown className="w-4 h-4 text-gray-400 -rotate-90" />
                     </button>
                     {notifState !== "unsupported" && (
@@ -2399,6 +2417,10 @@ export default function Dashboard() {
                 settings={accountSettings}
                 onSettingsChange={setAccountSettings}
                 onTransactionsUpdated={refreshTransactions}
+            />
+            <WhatsAppSettingsModal
+                open={showWhatsappModal}
+                onClose={() => setShowWhatsappModal(false)}
             />
         </main>
     );

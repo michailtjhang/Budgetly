@@ -109,3 +109,14 @@ model AccountSetting {
   @@index([userId, active])
 }
 
+model WhatsappSetting {
+  id                  Int      @id @default(autoincrement())
+  userId              String   @unique
+  phoneNumber         String
+  active              Boolean  @default(true)
+  notifyOnMatured     Boolean  @default(true)
+  notifyBeforeMatured Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+}
+

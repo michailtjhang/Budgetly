@@ -4,6 +4,13 @@ import { db } from "@/lib/db";
 import { calculateDepositInterest, formatDateIndoShort, getTenorLabel, getTodayWibUtc } from "@/lib/deposit";
 import { settleMaturedDeposits } from "@/lib/deposit-settlement";
 import { applyAccountRules } from "@/lib/account-rules";
+import {
+  buildDepositReminderWhatsappMessage,
+  getWhatsappTargetsForDeposit,
+  isFonnteConfigured,
+  notifyWhatsappDepositSettled,
+  sendFonnteMessage,
+} from "@/lib/fonnte";
 
 export const dynamic = "force-dynamic";
 
@@ -130,6 +137,7 @@ export async function GET(req: Request) {
   const settledDeposits = await settleMaturedDeposits();
   let depositPushSent = 0;
   let depositTeleSent = 0;
+  let depositWaSent = await notifyWhatsappDepositSettled(settledDeposits);
   let depositMatched = 0;
 
   for (const s of settledDeposits) {
@@ -246,6 +254,25 @@ export async function GET(req: Request) {
     for (const tid of teleIds) {
       if (await sendTelegramAlert(tid, teleText)) depositTeleSent++;
     }
+
+    const waTargets = await getWhatsappTargetsForDeposit(d.userId, "reminder");
+    if (waTargets.length > 0 && isFonnteConfigured()) {
+      const waMessage = buildDepositReminderWhatsappMessage({
+        name: d.name,
+        platform: d.platform,
+        amount: d.amount,
+        tenor: d.tenor,
+        startDate: d.startDate,
+        maturityDate: d.maturityDate,
+        interestRate: d.interestRate,
+        taxRate: d.taxRate,
+        diffDays,
+      });
+      for (const target of waTargets) {
+        const waRes = await sendFonnteMessage({ target, message: waMessage });
+        if (waRes.ok) depositWaSent++;
+      }
+    }
   }
 
   // 4) Jalankan aturan bunga tabungan bank digital & biaya admin bulanan akun
@@ -297,10 +324,12 @@ export async function GET(req: Request) {
     deposits: depositMatched,
     depositPushSent,
     depositTeleSent,
+    depositWaSent,
     accountRulesApplied: appliedAccountRules.length,
     accountRulePushSent,
     accountRuleTeleSent,
     pushEnabled: canPush,
     telegramEnabled: Boolean(BOT_TOKEN),
+    whatsappEnabled: isFonnteConfigured(),
   });
 }
