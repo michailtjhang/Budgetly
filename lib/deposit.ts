@@ -228,9 +228,11 @@ export function calculateDepositInterest(params: {
         ? 20
         : Math.max(0, Math.min(100, Number(params.taxRate) || 0));
 
-    const grossInterest = Math.round(amount * (rate / 100) * (durationDays / 365));
-    const taxAmount = Math.round(grossInterest * (taxRate / 100));
-    const netInterest = grossInterest - taxAmount;
+    const grossInterestExact = amount * (rate / 100) * (durationDays / 365);
+    const taxAmountExact = grossInterestExact * (taxRate / 100);
+    const grossInterest = Math.round(grossInterestExact);
+    const taxAmount = Math.round(taxAmountExact);
+    const netInterest = Math.floor(grossInterestExact - taxAmountExact);
 
     return {
         durationDays,
