@@ -271,6 +271,7 @@ export default function Dashboard() {
     const [invFilterType, setInvFilterType] = useState("all");
     const [invFilterPlatform, setInvFilterPlatform] = useState("all");
     const [invFilterTenor, setInvFilterTenor] = useState("all");
+    const [invFilterStatus, setInvFilterStatus] = useState("active");
     const invFormRef = useRef<HTMLDivElement>(null);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
     const [schName, setSchName] = useState("");
@@ -445,7 +446,11 @@ export default function Dashboard() {
         const matchType = invFilterType === "all" || inv.type === invFilterType;
         const matchPlatform = invFilterPlatform === "all" || inv.platform === invFilterPlatform;
         const matchTenor = invFilterTenor === "all" || inv.tenor === invFilterTenor;
-        return matchType && matchPlatform && matchTenor;
+        const matchStatus =
+            invFilterStatus === "all"
+            || (invFilterStatus === "active" && (inv.type !== "Deposito" || !inv.maturedAt))
+            || (invFilterStatus === "settled" && inv.type === "Deposito" && Boolean(inv.maturedAt));
+        return matchType && matchPlatform && matchTenor && matchStatus;
     });
     const allDeposits = investments.filter((inv) => inv.type === "Deposito");
     const totalDepositsAmount = allDeposits.reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
@@ -1289,6 +1294,16 @@ export default function Dashboard() {
 
                                 <div className="grid grid-cols-2 gap-2">
                                     <select
+                                        value={invFilterStatus}
+                                        onChange={(e) => setInvFilterStatus(e.target.value)}
+                                        className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700"
+                                        aria-label="Filter Status Portofolio"
+                                    >
+                                        <option value="active">Aktif</option>
+                                        <option value="settled">Sudah Cair</option>
+                                        <option value="all">Semua Status</option>
+                                    </select>
+                                    <select
                                         value={invFilterPlatform}
                                         onChange={(e) => setInvFilterPlatform(e.target.value)}
                                         className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white text-xs text-gray-700"
@@ -1314,14 +1329,14 @@ export default function Dashboard() {
                                     )}
                                 </div>
 
-                                {(invFilterType !== "all" || invFilterPlatform !== "all" || invFilterTenor !== "all") && (
+                                {(invFilterType !== "all" || invFilterPlatform !== "all" || invFilterTenor !== "all" || invFilterStatus !== "active") && (
                                     <div className="flex items-center justify-between text-xs text-gray-500 px-1">
                                         <span>
                                             Menampilkan <b className="text-gray-800">{filteredInvestments.length}</b> aset • <b className="text-emerald-700">Rp {formatRupiah(filteredTotalAmount)}</b>
                                         </span>
                                         <button
                                             type="button"
-                                            onClick={() => { setInvFilterType("all"); setInvFilterPlatform("all"); setInvFilterTenor("all"); }}
+                                            onClick={() => { setInvFilterType("all"); setInvFilterPlatform("all"); setInvFilterTenor("all"); setInvFilterStatus("active"); }}
                                             className="text-indigo-600 hover:underline font-medium"
                                         >
                                             Reset
