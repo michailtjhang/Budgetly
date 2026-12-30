@@ -1,8 +1,49 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { calculateDepositInterest, getTodayWibUtc } from "@/lib/deposit";
+import { calculateDepositInterest, formatDepositDescription, getTodayWibUtc } from "@/lib/deposit";
 
 type DbClient = Prisma.TransactionClient | typeof db;
+
+export async function normalizeDepositTransactionDescriptions(userId: string): Promise<void> {
+    const deposits = await db.investment.findMany({
+        where: { userId, type: "Deposito" },
+        select: {
+            name: true,
+            platform: true,
+            transactionId: true,
+            payoutTransactionId: true,
+            interestTransactionId: true,
+        },
+    });
+    const countByPlatform = deposits.reduce((counts, deposit) => {
+        counts.set(deposit.platform, (counts.get(deposit.platform) || 0) + 1);
+        return counts;
+    }, new Map<string, number>());
+
+    for (const deposit of deposits) {
+        const includeName = (countByPlatform.get(deposit.platform) || 0) > 1;
+        const linkedTransactions = [
+            { id: deposit.transactionId, kind: "Deposito" as const },
+            { id: deposit.payoutTransactionId, kind: "Pencairan Deposito" as const },
+            { id: deposit.interestTransactionId, kind: "Bunga Deposito" as const },
+        ];
+
+        for (const linkedTransaction of linkedTransactions) {
+            if (!linkedTransaction.id) continue;
+            await db.transaction.updateMany({
+                where: { id: linkedTransaction.id, userId },
+                data: {
+                    description: formatDepositDescription(
+                        linkedTransaction.kind,
+                        deposit.name,
+                        deposit.platform,
+                        includeName
+                    ),
+                },
+            });
+        }
+    }
+}
 
 /**
  * Hitung saldo aktual sebuah akun milik user (opsional mengecualikan 1 ID transaksi).
@@ -84,11 +125,24 @@ export async function settleMaturedDeposits(userId?: string): Promise<SettledDep
         orderBy: { maturityDate: "asc" },
     });
 
+    const depositCounts = await db.investment.groupBy({
+        by: ["platform"],
+        where: {
+            ...(userId ? { userId } : {}),
+            type: "Deposito",
+        },
+        _count: { _all: true },
+    });
+    const depositCountByPlatform = new Map(
+        depositCounts.map((item) => [item.platform, item._count._all])
+    );
+
     const settled: SettledDepositInfo[] = [];
 
     for (const dep of candidates) {
         if (!dep.maturityDate) continue;
         const payoutAccount = (dep.fundingAccount || dep.platform || "Lainnya").trim();
+        const includeName = (depositCountByPlatform.get(dep.platform) || 0) > 1;
         const interest = calculateDepositInterest({
             amount: dep.amount,
             interestRate: dep.interestRate,
@@ -112,7 +166,12 @@ export async function settleMaturedDeposits(userId?: string): Promise<SettledDep
                 const principalTx = await tx.transaction.create({
                     data: {
                         userId: dep.userId,
-                        description: `Pencairan Deposito ${dep.name} (${dep.platform})`,
+                        description: formatDepositDescription(
+                            "Pencairan Deposito",
+                            dep.name,
+                            dep.platform,
+                            includeName
+                        ),
                         amount: dep.amount,
                         type: "income",
                         account: payoutAccount,
@@ -127,7 +186,12 @@ export async function settleMaturedDeposits(userId?: string): Promise<SettledDep
                     const interestTx = await tx.transaction.create({
                         data: {
                             userId: dep.userId,
-                            description: `Bunga Deposito ${dep.name} (${dep.platform})`,
+                            description: formatDepositDescription(
+                                "Bunga Deposito",
+                                dep.name,
+                                dep.platform,
+                                includeName
+                            ),
                             amount: netInterest,
                             type: "income",
                             account: payoutAccount,

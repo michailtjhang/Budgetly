@@ -78,6 +78,15 @@ export function getTenorLabel(tenor?: string | null): string {
     return getTenorOption(tenor)?.label || tenor || "-";
 }
 
+export function formatDepositDescription(
+    kind: "Deposito" | "Pencairan Deposito" | "Bunga Deposito",
+    name: string,
+    platform: string,
+    includeName: boolean
+): string {
+    return `${kind}${includeName ? ` ${name}` : ""} (${platform})`;
+}
+
 /**
  * Normalisasi string/Date menjadi tanggal UTC murni (YYYY-MM-DDT00:00:00.000Z)
  * agar perhitungan jatuh tempo bebas pergeseran timezone.

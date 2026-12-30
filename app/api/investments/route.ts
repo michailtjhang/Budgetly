@@ -2,12 +2,21 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { z } from "zod";
-import { calculateMaturityDate, normalizeDateUtc, normalizeTenorFromText } from "@/lib/deposit";
-import { computeCappedDeduction, settleMaturedDeposits } from "@/lib/deposit-settlement";
+import {
+    calculateMaturityDate,
+    formatDepositDescription,
+    normalizeDateUtc,
+    normalizeTenorFromText,
+} from "@/lib/deposit";
+import {
+  computeCappedDeduction,
+  normalizeDepositTransactionDescriptions,
+  settleMaturedDeposits,
+} from "@/lib/deposit-settlement";
 import { notifyWhatsappDepositSettled } from "@/lib/fonnte";
 
 const investmentSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().trim().optional().nullable(),
   platform: z.string().min(1),
   type: z.string().min(1),
   amount: z.number().positive(),
@@ -24,6 +33,7 @@ const investmentSchema = z.object({
 export async function GET() {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  await normalizeDepositTransactionDescriptions(user.id);
   // Otomatis cairkan deposito yang sudah jatuh tempo / lewat waktu
   const settled = await settleMaturedDeposits(user.id);
   if (settled.length > 0) {
@@ -40,6 +50,18 @@ export async function POST(req: Request) {
   try {
     const raw = investmentSchema.parse(await req.json());
     const isDeposit = raw.type === "Deposito";
+    const explicitName = raw.name?.trim() || "";
+    if (!isDeposit && !explicitName) {
+      return NextResponse.json({ error: "Nama investasi wajib diisi" }, { status: 400 });
+    }
+    const existingDepositCount = isDeposit
+      ? await db.investment.count({
+          where: { userId: user.id, type: "Deposito", platform: raw.platform },
+        })
+      : 0;
+    const depositName = explicitName || (existingDepositCount > 0
+      ? `${raw.platform} ${existingDepositCount + 1}`
+      : raw.platform);
     const startDate = isDeposit && raw.startDate ? normalizeDateUtc(raw.startDate) : null;
     const tenor = isDeposit ? normalizeTenorFromText(raw.tenor) : null;
     const maturityDate = isDeposit && startDate && tenor ? calculateMaturityDate(startDate, tenor) : null;
@@ -61,6 +83,62 @@ export async function POST(req: Request) {
 
     const created = await db.$transaction(async (tx) => {
       let transactionId: number | null = null;
+      const existingDeposits = isDeposit
+        ? await tx.investment.findMany({
+            where: { userId: user.id, type: "Deposito", platform: raw.platform },
+            select: {
+              name: true,
+              transactionId: true,
+              payoutTransactionId: true,
+              interestTransactionId: true,
+            },
+          })
+        : [];
+      const includeName = existingDeposits.length > 0;
+
+      if (includeName) {
+        for (const existingDeposit of existingDeposits) {
+          if (existingDeposit.transactionId) {
+            await tx.transaction.updateMany({
+              where: { id: existingDeposit.transactionId, userId: user.id },
+              data: {
+                description: formatDepositDescription(
+                  "Deposito",
+                  existingDeposit.name,
+                  raw.platform,
+                  true
+                ),
+              },
+            });
+          }
+          if (existingDeposit.payoutTransactionId) {
+            await tx.transaction.updateMany({
+              where: { id: existingDeposit.payoutTransactionId, userId: user.id },
+              data: {
+                description: formatDepositDescription(
+                  "Pencairan Deposito",
+                  existingDeposit.name,
+                  raw.platform,
+                  true
+                ),
+              },
+            });
+          }
+          if (existingDeposit.interestTransactionId) {
+            await tx.transaction.updateMany({
+              where: { id: existingDeposit.interestTransactionId, userId: user.id },
+              data: {
+                description: formatDepositDescription(
+                  "Bunga Deposito",
+                  existingDeposit.name,
+                  raw.platform,
+                  true
+                ),
+              },
+            });
+          }
+        }
+      }
 
       if (shouldDeduct && fundingAccount) {
         const cap = await computeCappedDeduction(tx, user.id, fundingAccount, raw.amount);
@@ -71,7 +149,9 @@ export async function POST(req: Request) {
           const createdTx = await tx.transaction.create({
             data: {
               userId: user.id,
-              description: `${isDeposit ? "Deposito" : "Investasi"} ${raw.name.trim()} (${raw.platform})${cap.wasCapped ? " [Saldo habis]" : ""}`,
+              description: isDeposit
+                ? `${formatDepositDescription("Deposito", depositName, raw.platform, includeName)}${cap.wasCapped ? " [Saldo habis]" : ""}`
+                : `Investasi ${explicitName} (${raw.platform})${cap.wasCapped ? " [Saldo habis]" : ""}`,
               amount: cap.deductAmount,
               type: "expense",
               account: fundingAccount,
@@ -86,7 +166,7 @@ export async function POST(req: Request) {
       return tx.investment.create({
         data: {
           userId: user.id,
-          name: raw.name.trim(),
+          name: isDeposit ? depositName : explicitName,
           platform: raw.platform,
           type: raw.type,
           amount: raw.amount,
@@ -108,6 +188,8 @@ export async function POST(req: Request) {
     const finalRecord = settledNow.some((s) => s.investmentId === created.id)
       ? await db.investment.findUnique({ where: { id: created.id } })
       : created;
+
+    await normalizeDepositTransactionDescriptions(user.id);
 
     return NextResponse.json({
       ...(finalRecord || created),

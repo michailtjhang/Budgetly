@@ -5,14 +5,19 @@ import { z } from "zod";
 import {
   calculateDepositInterest,
   calculateMaturityDate,
+  formatDepositDescription,
   getTodayWibUtc,
   normalizeDateUtc,
   normalizeTenorFromText,
 } from "@/lib/deposit";
-import { computeCappedDeduction, settleMaturedDeposits } from "@/lib/deposit-settlement";
+import {
+  computeCappedDeduction,
+  normalizeDepositTransactionDescriptions,
+  settleMaturedDeposits,
+} from "@/lib/deposit-settlement";
 
 const updateInvestmentSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z.string().trim().optional().nullable(),
   platform: z.string().min(1).optional(),
   type: z.string().min(1).optional(),
   amount: z.number().positive().optional(),
@@ -48,11 +53,17 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 
   try {
     const raw = updateInvestmentSchema.parse(await req.json());
-    const nextName = raw.name !== undefined ? raw.name.trim() : existing.name;
     const nextPlatform = raw.platform ?? existing.platform;
     const nextType = raw.type ?? existing.type;
     const nextAmount = raw.amount ?? existing.amount;
     const isDeposit = nextType === "Deposito";
+    const explicitName = raw.name?.trim() || "";
+    if (!isDeposit && !explicitName && raw.name !== undefined) {
+      return NextResponse.json({ error: "Nama investasi wajib diisi" }, { status: 400 });
+    }
+    const nextName = isDeposit
+      ? (explicitName || nextPlatform)
+      : (explicitName || existing.name);
 
     const nextStartDate = isDeposit
       ? (raw.startDate !== undefined ? (raw.startDate ? normalizeDateUtc(raw.startDate) : null) : existing.startDate)
@@ -69,6 +80,16 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
     const nextTaxRate = isDeposit
       ? (raw.taxRate !== undefined ? (raw.taxRate === null ? 20 : Number(raw.taxRate)) : (existing.taxRate ?? 20))
       : null;
+    const includeDepositName = isDeposit
+      ? (await db.investment.count({
+          where: {
+            userId: user.id,
+            type: "Deposito",
+            platform: nextPlatform,
+            id: { not: id },
+          },
+        })) > 0
+      : false;
 
     const shouldDeduct = raw.deductFromAccount !== undefined
       ? raw.deductFromAccount
@@ -99,7 +120,9 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 
         if (cap.deductAmount > 0) {
           const txData = {
-            description: `${isDeposit ? "Deposito" : "Investasi"} ${nextName} (${nextPlatform})${cap.wasCapped ? " [Saldo habis]" : ""}`,
+            description: isDeposit
+              ? `${formatDepositDescription("Deposito", nextName, nextPlatform, includeDepositName)}${cap.wasCapped ? " [Saldo habis]" : ""}`
+              : `Investasi ${nextName} (${nextPlatform})${cap.wasCapped ? " [Saldo habis]" : ""}`,
             amount: cap.deductAmount,
             type: "expense",
             account: nextFundingAccount,
@@ -159,7 +182,12 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
             await tx.transaction.updateMany({
               where: { id: existing.payoutTransactionId, userId: user.id },
               data: {
-                description: `Pencairan Deposito ${nextName} (${nextPlatform})`,
+                description: formatDepositDescription(
+                  "Pencairan Deposito",
+                  nextName,
+                  nextPlatform,
+                  includeDepositName
+                ),
                 amount: nextAmount,
                 account: payoutAccount,
                 date: nextMaturityDate,
@@ -180,7 +208,12 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
               await tx.transaction.updateMany({
                 where: { id: existing.interestTransactionId, userId: user.id },
                 data: {
-                  description: `Bunga Deposito ${nextName} (${nextPlatform})`,
+                  description: formatDepositDescription(
+                    "Bunga Deposito",
+                    nextName,
+                    nextPlatform,
+                    includeDepositName
+                  ),
                   amount: netInterest,
                   account: payoutAccount,
                   date: nextMaturityDate,
@@ -190,7 +223,12 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
               const iTx = await tx.transaction.create({
                 data: {
                   userId: user.id,
-                  description: `Bunga Deposito ${nextName} (${nextPlatform})`,
+                  description: formatDepositDescription(
+                    "Bunga Deposito",
+                    nextName,
+                    nextPlatform,
+                    includeDepositName
+                  ),
                   amount: netInterest,
                   type: "income",
                   account: payoutAccount,
@@ -231,6 +269,8 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
         },
       });
     });
+
+    await normalizeDepositTransactionDescriptions(user.id);
 
     // Jika baru menjadi jatuh tempo setelah diedit, cairkan sekarang juga
     const settledNow = isNowMatured && !updated.maturedAt ? await settleMaturedDeposits(user.id) : [];

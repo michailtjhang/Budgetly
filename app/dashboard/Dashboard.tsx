@@ -371,11 +371,11 @@ export default function Dashboard() {
     };
 
     const saveInvestment = async () => {
-        if (!invName || !invAmount) return;
+        if (!invAmount || (invType !== "Deposito" && !invName.trim())) return;
         setInvLoading(true);
         const parsedRate = invInterestRate.trim() !== "" ? Number(invInterestRate.replace(",", ".")) : null;
         const payload = {
-            name: invName,
+            name: invName.trim() || null,
             platform: invPlatform,
             type: invType,
             amount: Number(invAmount),
