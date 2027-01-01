@@ -9,6 +9,7 @@ const whatsappSettingSchema = z.object({
   active: z.boolean().default(true),
   notifyOnMatured: z.boolean().default(true),
   notifyBeforeMatured: z.boolean().default(true),
+  notifyAutoTransfer: z.boolean().default(true),
 });
 
 export async function GET() {
@@ -47,6 +48,7 @@ export async function POST(req: Request) {
         active: raw.active,
         notifyOnMatured: raw.notifyOnMatured,
         notifyBeforeMatured: raw.notifyBeforeMatured,
+        notifyAutoTransfer: raw.notifyAutoTransfer,
       },
       create: {
         userId: user.id,
@@ -54,6 +56,7 @@ export async function POST(req: Request) {
         active: raw.active,
         notifyOnMatured: raw.notifyOnMatured,
         notifyBeforeMatured: raw.notifyBeforeMatured,
+        notifyAutoTransfer: raw.notifyAutoTransfer,
       },
     });
 

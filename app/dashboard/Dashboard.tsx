@@ -33,7 +33,10 @@ import {
     User,
     Bell,
     Settings2,
-    MessageCircle
+    MessageCircle,
+    Play,
+    Pause,
+    Repeat
 } from "lucide-react";
 import FinancialChart from "@/components/FinancialChart";
 import AccountSettingsModal, { type AccountSettingItem } from "@/components/AccountSettingsModal";
@@ -89,7 +92,11 @@ interface Schedule {
     toAccount: string;
     amount: number;
     dayOfMonth: number;
+    category?: string;
+    transferType?: string;
     active: boolean;
+    lastRun?: string | null;
+    lastRunPeriod?: string | null;
 }
 
 
@@ -274,11 +281,17 @@ export default function Dashboard() {
     const [invFilterStatus, setInvFilterStatus] = useState("active");
     const invFormRef = useRef<HTMLDivElement>(null);
     const [schedules, setSchedules] = useState<Schedule[]>([]);
+    const [editingSchId, setEditingSchId] = useState<number | null>(null);
     const [schName, setSchName] = useState("");
     const [schFrom, setSchFrom] = useState("Jago");
     const [schTo, setSchTo] = useState("Bibit");
     const [schAmount, setSchAmount] = useState<number | "">("");
     const [schDay, setSchDay] = useState(1);
+    const [schType, setSchType] = useState<"internal" | "external">("internal");
+    const [schCategory, setSchCategory] = useState("Tagihan");
+    const [schRunThisMonth, setSchRunThisMonth] = useState(false);
+    const [schFeedback, setSchFeedback] = useState<string | null>(null);
+    const [runningSchId, setRunningSchId] = useState<number | null>(null);
     const [invLoading, setInvLoading] = useState(false);
     const [schLoading, setSchLoading] = useState(false);
 
@@ -471,21 +484,136 @@ export default function Dashboard() {
     }).length;
     const filteredTotalAmount = filteredInvestments.reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
 
+    const nowWibDate = new Date(Date.now() + 7 * 3600_000);
+    const todayWibDay = nowWibDate.getUTCDate();
+    const currentWibPeriodKey = `${nowWibDate.getUTCFullYear()}-${String(nowWibDate.getUTCMonth() + 1).padStart(2, "0")}`;
+
+    const resetScheduleForm = () => {
+        setEditingSchId(null);
+        setSchName("");
+        setSchFrom("Jago");
+        setSchTo("Bibit");
+        setSchAmount("");
+        setSchDay(1);
+        setSchType("internal");
+        setSchCategory("Tagihan");
+        setSchRunThisMonth(false);
+    };
+
+    const startEditSchedule = (s: Schedule) => {
+        setEditingSchId(s.id);
+        setSchName(s.name);
+        setSchFrom(s.fromAccount);
+        setSchTo(s.toAccount);
+        setSchAmount(s.amount);
+        setSchDay(s.dayOfMonth);
+        setSchType(s.transferType === "external" ? "external" : "internal");
+        setSchCategory(s.category || (s.transferType === "external" ? "Tagihan" : "Top Up & Tabungan"));
+        setSchRunThisMonth(false);
+        setSchFeedback(null);
+    };
+
     const saveSchedule = async () => {
-        if (!schName || !schAmount) return;
-        setSchLoading(true);
-        const res = await fetch("/api/schedules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: schName, fromAccount: schFrom, toAccount: schTo, amount: Number(schAmount), dayOfMonth: Number(schDay) }) });
-        if (res.ok) {
-            setSchedules([...schedules, await res.json()]);
-            setSchName(""); setSchAmount("");
+        if (!schName.trim() || !schAmount || Number(schAmount) <= 0 || !schTo.trim()) {
+            setSchFeedback("Lengkapi nama, akun/tujuan, dan nominal transfer.");
+            return;
         }
-        setSchLoading(false);
+        if (schType === "internal" && schFrom.trim() === schTo.trim()) {
+            setSchFeedback("Akun asal dan akun tujuan tidak boleh sama.");
+            return;
+        }
+        setSchLoading(true);
+        setSchFeedback(null);
+        try {
+            const payload = {
+                name: schName.trim(),
+                fromAccount: schFrom.trim(),
+                toAccount: schTo.trim(),
+                amount: Number(schAmount),
+                dayOfMonth: Number(schDay),
+                transferType: schType,
+                category: schType === "internal" ? "Top Up & Tabungan" : schCategory,
+                ...(editingSchId ? { id: editingSchId } : { runThisMonth: schDay <= todayWibDay && schRunThisMonth }),
+            };
+            const res = await fetch("/api/schedules", {
+                method: editingSchId ? "PATCH" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+                setSchFeedback(data?.error || "Gagal menyimpan jadwal auto transfer.");
+                return;
+            }
+            if (editingSchId) {
+                setSchedules((prev) => prev.map((s) => (s.id === editingSchId ? data : s)));
+                setSchFeedback("Jadwal auto transfer diperbarui!");
+            } else {
+                setSchedules((prev) => [...prev, data].sort((a, b) => a.dayOfMonth - b.dayOfMonth));
+                if (data.lastRunPeriod === currentWibPeriodKey && schDay <= todayWibDay && schRunThisMonth) {
+                    await refreshTransactions();
+                    setSchFeedback("Jadwal tersimpan & transfer bulan ini langsung dicatat!");
+                } else {
+                    setSchFeedback("Jadwal auto transfer berhasil ditambahkan!");
+                }
+            }
+            resetScheduleForm();
+        } catch {
+            setSchFeedback("Terjadi kesalahan jaringan.");
+        } finally {
+            setSchLoading(false);
+        }
+    };
+
+    const toggleScheduleActive = async (s: Schedule) => {
+        setSchFeedback(null);
+        const res = await fetch("/api/schedules", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ id: s.id, active: !s.active }),
+        });
+        if (res.ok) {
+            const updated = await res.json();
+            setSchedules((prev) => prev.map((item) => (item.id === s.id ? updated : item)));
+        }
+    };
+
+    const runScheduleNow = async (s: Schedule) => {
+        if (!confirm(`Jalankan auto transfer "${s.name}" (Rp ${formatRupiah(s.amount)}) sekarang untuk bulan ${currentWibPeriodKey}?`)) return;
+        setRunningSchId(s.id);
+        setSchFeedback(null);
+        try {
+            const res = await fetch("/api/schedules", {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ id: s.id, runNow: true }),
+            });
+            const data = await res.json();
+            if (res.ok && data.schedule) {
+                setSchedules((prev) => prev.map((item) => (item.id === s.id ? data.schedule : item)));
+                if (data.executed) {
+                    await refreshTransactions();
+                    setSchFeedback(`"${s.name}" berhasil dijalankan & saldo diperbarui!`);
+                } else {
+                    setSchFeedback(`"${s.name}" sudah pernah dijalankan bulan ini.`);
+                }
+            } else {
+                setSchFeedback(data?.error || "Gagal menjalankan auto transfer.");
+            }
+        } catch {
+            setSchFeedback("Terjadi kesalahan jaringan.");
+        } finally {
+            setRunningSchId(null);
+        }
     };
 
     const deleteSchedule = async (id: number) => {
-        if (!confirm("Hapus jadwal ini?")) return;
+        if (!confirm("Hapus jadwal auto transfer ini?")) return;
         const res = await fetch(`/api/schedules?id=${id}`, { method: "DELETE" });
-        if (res.ok) setSchedules(schedules.filter((schedule) => schedule.id !== id));
+        if (res.ok) {
+            setSchedules(schedules.filter((schedule) => schedule.id !== id));
+            if (editingSchId === id) resetScheduleForm();
+        }
     };
 
     // 💰 Tambah / Edit Transaksi
@@ -1483,43 +1611,204 @@ export default function Dashboard() {
                     </div>
 
                     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2 mb-4">
-                            <Calendar className="w-5 h-5 text-indigo-600" />
-                            Jadwal Otomatis
-                        </h3>
-                        <div className="grid grid-cols-2 gap-2 mb-3">
-                            <input value={schName} onChange={(e) => setSchName(e.target.value)} placeholder="Nama (cth: Nabung rutin ke Bibit)" className="col-span-2 px-3 py-2 rounded-xl border border-gray-200 focus:outline-none text-sm" />
-                            <select value={schFrom} onChange={(e) => setSchFrom(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-                                {ACCOUNT_OPTIONS.map((option) => (<option key={option} value={option}>{option}</option>))}
-                            </select>
-                            <select value={schTo} onChange={(e) => setSchTo(e.target.value)} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-                                {ACCOUNT_OPTIONS.map((option) => (<option key={option} value={option}>{option}</option>))}
-                            </select>
-                            <input type="number" value={schAmount} onChange={(e) => setSchAmount(Number(e.target.value))} placeholder="Nominal (Rp)" className="px-3 py-2 rounded-xl border border-gray-200 focus:outline-none text-sm" />
-                            <select value={schDay} onChange={(e) => setSchDay(Number(e.target.value))} className="px-3 py-2 rounded-xl border border-gray-200 text-sm">
-                                {Array.from({ length: 28 }, (_, index) => index + 1).map((day) => (
-                                    <option key={day} value={day}>Tanggal {day}</option>
-                                ))}
-                            </select>
-                            <button onClick={saveSchedule} disabled={schLoading} className="col-span-2 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70">
-                                {schLoading ? "Menyimpan..." : "Simpan Jadwal"}
+                        <div className="flex items-start justify-between gap-2 mb-4">
+                            <div>
+                                <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
+                                    <Repeat className="w-5 h-5 text-indigo-600" />
+                                    {editingSchId ? "Edit Auto Transfer" : "Auto Transfer Rutin"}
+                                </h3>
+                                <p className="text-xs text-gray-500 mt-0.5">
+                                    Otomatis catat transfer bulanan + notif WA, Telegram &amp; Push
+                                </p>
+                            </div>
+                            {editingSchId && (
+                                <button
+                                    type="button"
+                                    onClick={resetScheduleForm}
+                                    className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 rounded-lg hover:bg-gray-100"
+                                >
+                                    Batal
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Mode Toggle */}
+                        <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl mb-3">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSchType("internal");
+                                    if (!allAccounts.includes(schTo)) setSchTo(allAccounts.find((a) => a !== schFrom) || "Bibit");
+                                }}
+                                className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${schType === "internal" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                            >
+                                Antar Akun
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setSchType("external")}
+                                className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${schType === "external" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                            >
+                                Transfer Keluar
                             </button>
                         </div>
+
+                        <div className="grid grid-cols-2 gap-2 mb-3">
+                            <input
+                                value={schName}
+                                onChange={(e) => setSchName(e.target.value)}
+                                placeholder={schType === "internal" ? "Nama (cth: Nabung rutin ke Bibit)" : "Nama (cth: Kirim ortu / Bayar kost)"}
+                                className="col-span-2 px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                            />
+                            <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Dari Akun</label>
+                                <select value={schFrom} onChange={(e) => setSchFrom(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                    {allAccounts.map((option) => (<option key={option} value={option}>{option}</option>))}
+                                </select>
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">
+                                    {schType === "internal" ? "Ke Akun" : "Tujuan"}
+                                </label>
+                                {schType === "internal" ? (
+                                    <select value={schTo} onChange={(e) => setSchTo(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                        {allAccounts.map((option) => (<option key={option} value={option}>{option}</option>))}
+                                    </select>
+                                ) : (
+                                    <input
+                                        value={schTo}
+                                        onChange={(e) => setSchTo(e.target.value)}
+                                        placeholder="cth: Ibu / Pemilik Kost"
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                    />
+                                )}
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Nominal (Rp)</label>
+                                <input
+                                    type="number"
+                                    value={schAmount}
+                                    onChange={(e) => setSchAmount(e.target.value === "" ? "" : Number(e.target.value))}
+                                    placeholder="500000"
+                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Setiap Tanggal</label>
+                                <select value={schDay} onChange={(e) => setSchDay(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                    {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                                        <option key={day} value={day}>Tanggal {day}{day >= 29 ? " (akhir bln)" : ""}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            {schType === "external" && (
+                                <div className="col-span-2">
+                                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Kategori Pengeluaran</label>
+                                    <select value={schCategory} onChange={(e) => setSchCategory(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                        {CATEGORY_OPTIONS.map((c) => (
+                                            <option key={c.name} value={c.name}>{c.icon} {c.name}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+                            {!editingSchId && schDay <= todayWibDay && (
+                                <label className="col-span-2 flex items-start gap-2 text-xs text-gray-700 bg-indigo-50/70 border border-indigo-100 rounded-xl px-3 py-2 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={schRunThisMonth}
+                                        onChange={(e) => setSchRunThisMonth(e.target.checked)}
+                                        className="mt-0.5 w-3.5 h-3.5 accent-indigo-600 rounded"
+                                    />
+                                    <span>
+                                        Tanggal {schDay} sudah tiba bulan ini. Centang untuk{" "}
+                                        <span className="font-semibold text-indigo-800">jalankan juga untuk bulan ini sekarang</span>{" "}
+                                        (kalau tidak, mulai bulan depan).
+                                    </span>
+                                </label>
+                            )}
+                            {schFeedback && (
+                                <p className="col-span-2 text-xs bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl px-3 py-2">
+                                    {schFeedback}
+                                </p>
+                            )}
+                            <button
+                                onClick={saveSchedule}
+                                disabled={schLoading}
+                                className="col-span-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70"
+                            >
+                                {schLoading ? "Menyimpan..." : editingSchId ? "Simpan Perubahan" : "Simpan Auto Transfer"}
+                            </button>
+                        </div>
+
                         {schedules.length === 0 ? (
-                            <p className="text-sm text-gray-400 text-center py-4">Belum ada jadwal. Buat jadwal auto-catat bulanan seperti dari Jago ke Bibit.</p>
+                            <p className="text-sm text-gray-400 text-center py-4">Belum ada jadwal auto transfer. Buat jadwal rutin seperti Jago → Bibit atau kirim bulanan.</p>
                         ) : (
                             <div className="space-y-3">
-                                {schedules.map((schedule) => (
-                                    <div key={schedule.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-xl">
-                                        <div>
-                                            <p className="font-semibold text-gray-900 text-sm">{schedule.name}</p>
-                                            <p className="text-xs text-gray-500">Setiap tanggal {schedule.dayOfMonth}: {schedule.fromAccount} → {schedule.toAccount} • Rp {formatRupiah(schedule.amount)}</p>
+                                {schedules.map((schedule) => {
+                                    const isExternal = schedule.transferType === "external";
+                                    const ranThisMonth = schedule.lastRunPeriod === currentWibPeriodKey;
+                                    return (
+                                        <div
+                                            key={schedule.id}
+                                            className={`p-3 rounded-xl border transition-colors ${schedule.active ? "bg-gray-50 border-gray-100" : "bg-gray-50/50 border-dashed border-gray-200 opacity-75"}`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="min-w-0">
+                                                    <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                                        <p className="font-semibold text-gray-900 text-sm truncate">{schedule.name}</p>
+                                                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isExternal ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-700"}`}>
+                                                            {isExternal ? "Keluar" : "Antar Akun"}
+                                                        </span>
+                                                        {!schedule.active ? (
+                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-600">Nonaktif</span>
+                                                        ) : ranThisMonth ? (
+                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Jalan bulan ini</span>
+                                                        ) : (
+                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Tgl {schedule.dayOfMonth}</span>
+                                                        )}
+                                                    </div>
+                                                    <p className="text-xs text-gray-500">
+                                                        Setiap tgl {schedule.dayOfMonth}: <span className="font-medium text-gray-700">{schedule.fromAccount} → {schedule.toAccount}</span> •{" "}
+                                                        <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
+                                                    </p>
+                                                </div>
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    {schedule.active && !ranThisMonth && (
+                                                        <button
+                                                            onClick={() => runScheduleNow(schedule)}
+                                                            disabled={runningSchId === schedule.id}
+                                                            className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50"
+                                                            title="Jalankan sekarang untuk bulan ini"
+                                                        >
+                                                            {runningSchId === schedule.id ? "..." : "Jalankan"}
+                                                        </button>
+                                                    )}
+                                                    <button
+                                                        onClick={() => toggleScheduleActive(schedule)}
+                                                        className={`p-1.5 rounded-lg transition-colors ${schedule.active ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}
+                                                        title={schedule.active ? "Pause jadwal" : "Aktifkan jadwal"}
+                                                    >
+                                                        {schedule.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                                                    </button>
+                                                    <button
+                                                        onClick={() => startEditSchedule(schedule)}
+                                                        className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                                                        title="Edit"
+                                                    >
+                                                        <Pencil className="w-3.5 h-3.5" />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => deleteSchedule(schedule.id)}
+                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                                                        title="Hapus"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <button onClick={() => deleteSchedule(schedule.id)} className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors" title="Hapus">
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
@@ -1551,7 +1840,7 @@ export default function Dashboard() {
                     </button>
                     <button onClick={() => setShowWhatsappModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
                         <span className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center"><MessageCircle className="w-5 h-5 text-emerald-600" /></span>
-                        <span className="flex-1"><span className="block font-medium text-gray-900">Notifikasi WhatsApp</span><span className="block text-xs text-gray-500">Kirim notif pencairan deposito via Fonnte</span></span>
+                        <span className="flex-1"><span className="block font-medium text-gray-900">Notifikasi WhatsApp</span><span className="block text-xs text-gray-500">Notif pencairan deposito &amp; auto transfer via Fonnte</span></span>
                         <ChevronDown className="w-4 h-4 text-gray-400 -rotate-90" />
                     </button>
                     {notifState !== "unsupported" && (

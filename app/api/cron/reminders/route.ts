@@ -4,10 +4,14 @@ import { db } from "@/lib/db";
 import { calculateDepositInterest, formatDateIndoShort, getTenorLabel, getTodayWibUtc } from "@/lib/deposit";
 import { settleMaturedDeposits } from "@/lib/deposit-settlement";
 import { applyAccountRules } from "@/lib/account-rules";
+import { executeDueAutoTransfers } from "@/lib/auto-transfer";
 import {
+  buildAutoTransferReminderWhatsappMessage,
   buildDepositReminderWhatsappMessage,
+  getWhatsappTargets,
   getWhatsappTargetsForDeposit,
   isFonnteConfigured,
+  notifyWhatsappAutoTransferExecuted,
   notifyWhatsappDepositSettled,
   sendFonnteMessage,
 } from "@/lib/fonnte";
@@ -96,19 +100,66 @@ export async function GET(req: Request) {
 
   // Tanggal hari ini dalam WIB (UTC midnight)
   const todayWibUtc = getTodayWibUtc();
-  const todayDay = todayWibUtc.getUTCDate();
-  const tomorrowDay = new Date(todayWibUtc.getTime() + 86400_000).getUTCDate();
+  const tomorrowUtc = new Date(todayWibUtc.getTime() + 86400_000);
+  const tomorrowYear = tomorrowUtc.getUTCFullYear();
+  const tomorrowMonth = tomorrowUtc.getUTCMonth() + 1;
+  const tomorrowDay = tomorrowUtc.getUTCDate();
+  const tomorrowPeriodKey = `${tomorrowYear}-${String(tomorrowMonth).padStart(2, "0")}`;
+  const lastDayOfTomorrowMonth = new Date(
+    Date.UTC(tomorrowYear, tomorrowMonth, 0)
+  ).getUTCDate();
 
-  // 1) Pengingat Jadwal Otomatis (H-0 & H-1)
-  const schedules = await db.schedule.findMany({
-    where: { active: true, dayOfMonth: { in: [todayDay, tomorrowDay] } },
-  });
-
+  // 1a) Eksekusi Auto Transfer yang jatuh tempo hari ini (<= today WIB)
+  const executedTransfers = await executeDueAutoTransfers();
   let schedulePushSent = 0;
   let scheduleTeleSent = 0;
-  for (const s of schedules) {
-    const isToday = s.dayOfMonth === todayDay;
-    const title = isToday ? "⏰ Jadwal hari ini" : "🔔 Pengingat besok";
+  let scheduleWaSent = await notifyWhatsappAutoTransferExecuted(executedTransfers);
+
+  for (const t of executedTransfers) {
+    const title = "💸 Auto Transfer berhasil!";
+    const body = `${t.name}: ${t.fromAccount} → ${t.toAccount} • Rp ${formatRupiah(t.amount)} (${t.periodKey})`;
+
+    schedulePushSent += await sendPushToUser(
+      t.userId,
+      JSON.stringify({
+        title,
+        body,
+        url: "/dashboard",
+        tag: `auto-tf-${t.scheduleId}-${t.periodKey}`,
+      }),
+      canPush
+    );
+
+    const teleIds = await getTelegramIdsForUser(t.userId);
+    const typeLabel =
+      t.transferType === "internal" ? "Antar Akun (Internal)" : "Transfer Keluar";
+    const teleText =
+      `<b>💸 Auto Transfer Berhasil Dicatat!</b>\n\n` +
+      `📌 <b>${t.name}</b>\n` +
+      `🔄 ${t.fromAccount} → ${t.toAccount}\n` +
+      `💰 <code>Rp ${formatRupiah(t.amount)}</code>\n` +
+      `🏷️ <b>Tipe:</b> ${typeLabel}\n` +
+      `📅 <b>Jadwal:</b> Tgl ${t.dayOfMonth} (${t.periodKey})\n\n` +
+      `✅ <i>Saldo akun di Budgetly sudah otomatis diperbarui.</i>`;
+    for (const tid of teleIds) {
+      if (await sendTelegramAlert(tid, teleText)) scheduleTeleSent++;
+    }
+  }
+
+  // 1b) Pengingat H-1 (Auto Transfer besok)
+  const candidateTomorrow = await db.schedule.findMany({
+    where: {
+      active: true,
+      OR: [{ lastRunPeriod: null }, { lastRunPeriod: { not: tomorrowPeriodKey } }],
+    },
+  });
+  const tomorrowSchedules = candidateTomorrow.filter((s) => {
+    const effectiveDay = Math.min(Math.max(1, s.dayOfMonth), lastDayOfTomorrowMonth);
+    return effectiveDay === tomorrowDay;
+  });
+
+  for (const s of tomorrowSchedules) {
+    const title = "🔔 Pengingat Auto TF besok";
     const body = `${s.name}: ${s.fromAccount} → ${s.toAccount} • Rp ${formatRupiah(s.amount)}`;
 
     schedulePushSent += await sendPushToUser(
@@ -117,7 +168,7 @@ export async function GET(req: Request) {
         title,
         body,
         url: "/dashboard",
-        tag: `schedule-${s.id}-${s.dayOfMonth}`,
+        tag: `schedule-${s.id}-h1-${tomorrowPeriodKey}`,
       }),
       canPush
     );
@@ -127,9 +178,27 @@ export async function GET(req: Request) {
       `<b>${title}</b>\n\n` +
       `📌 <b>${s.name}</b>\n` +
       `🔄 ${s.fromAccount} → ${s.toAccount}\n` +
-      `💰 <code>Rp ${formatRupiah(s.amount)}</code>`;
+      `💰 <code>Rp ${formatRupiah(s.amount)}</code>\n` +
+      `📅 <b>Jadwal:</b> Setiap tanggal ${s.dayOfMonth}\n\n` +
+      `💡 <i>Pastikan saldo ${s.fromAccount} mencukupi besok.</i>`;
     for (const tid of teleIds) {
       if (await sendTelegramAlert(tid, teleText)) scheduleTeleSent++;
+    }
+
+    const waTargets = await getWhatsappTargets(s.userId, "autoTransfer");
+    if (waTargets.length > 0 && isFonnteConfigured()) {
+      const waMessage = buildAutoTransferReminderWhatsappMessage({
+        name: s.name,
+        fromAccount: s.fromAccount,
+        toAccount: s.toAccount,
+        amount: s.amount,
+        dayOfMonth: s.dayOfMonth,
+        transferType: s.transferType,
+      });
+      for (const target of waTargets) {
+        const waRes = await sendFonnteMessage({ target, message: waMessage });
+        if (waRes.ok) scheduleWaSent++;
+      }
     }
   }
 
@@ -318,9 +387,12 @@ export async function GET(req: Request) {
   }
 
   return NextResponse.json({
-    schedules: schedules.length,
+    schedules: executedTransfers.length + tomorrowSchedules.length,
+    autoTransfersExecuted: executedTransfers.length,
+    scheduleReminders: tomorrowSchedules.length,
     schedulePushSent,
     scheduleTeleSent,
+    scheduleWaSent,
     deposits: depositMatched,
     depositPushSent,
     depositTeleSent,

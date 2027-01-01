@@ -49,18 +49,22 @@ model Investment {
 }
 
 model Schedule {
-  id          Int       @id @default(autoincrement())
-  userId      String
-  name        String
-  fromAccount String
-  toAccount   String
-  amount      Float
-  dayOfMonth  Int
-  category    String    @default("Investasi & Saham")
-  active      Boolean   @default(true)
-  lastRun     DateTime?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id            Int       @id @default(autoincrement())
+  userId        String
+  name          String
+  fromAccount   String
+  toAccount     String
+  amount        Float
+  dayOfMonth    Int
+  category      String    @default("Top Up & Tabungan")
+  transferType  String    @default("internal") // "internal" | "external"
+  active        Boolean   @default(true)
+  lastRun       DateTime?
+  lastRunPeriod String?   // format "YYYY-MM" WIB agar tidak dobel eksekusi
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([userId, active])
 }
 
 model PushSubscription {
@@ -116,6 +120,7 @@ model WhatsappSetting {
   active              Boolean  @default(true)
   notifyOnMatured     Boolean  @default(true)
   notifyBeforeMatured Boolean  @default(true)
+  notifyAutoTransfer  Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }

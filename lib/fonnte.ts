@@ -5,6 +5,7 @@ import {
   getTenorLabel,
 } from "@/lib/deposit";
 import type { SettledDepositInfo } from "@/lib/deposit-settlement";
+import type { ExecutedAutoTransferInfo } from "@/lib/auto-transfer";
 
 const FONNTE_API_URL = "https://api.fonnte.com/send";
 
@@ -104,9 +105,9 @@ export async function sendFonnteMessage(params: {
   }
 }
 
-export async function getWhatsappTargetsForDeposit(
+export async function getWhatsappTargets(
   userId: string,
-  kind: "matured" | "reminder"
+  kind: "matured" | "reminder" | "autoTransfer"
 ): Promise<string[]> {
   const targets = new Set<string>();
 
@@ -114,7 +115,11 @@ export async function getWhatsappTargetsForDeposit(
     const setting = await db.whatsappSetting.findUnique({ where: { userId } });
     if (setting && setting.active) {
       const enabled =
-        kind === "matured" ? setting.notifyOnMatured : setting.notifyBeforeMatured;
+        kind === "matured"
+          ? setting.notifyOnMatured
+          : kind === "reminder"
+            ? setting.notifyBeforeMatured
+            : setting.notifyAutoTransfer;
       if (enabled) {
         const normalized = normalizeIndoPhoneNumber(setting.phoneNumber);
         if (normalized) targets.add(normalized);
@@ -135,6 +140,13 @@ export async function getWhatsappTargetsForDeposit(
   }
 
   return Array.from(targets);
+}
+
+export async function getWhatsappTargetsForDeposit(
+  userId: string,
+  kind: "matured" | "reminder"
+): Promise<string[]> {
+  return getWhatsappTargets(userId, kind);
 }
 
 export function buildDepositSettledWhatsappMessage(s: SettledDepositInfo): string {
@@ -230,6 +242,83 @@ export async function notifyWhatsappDepositSettled(
     } catch (err) {
       console.error(
         `[Fonnte] Exception notif pencairan deposito #${s.investmentId}:`,
+        err
+      );
+    }
+  }
+
+  return sentCount;
+}
+
+export function buildAutoTransferExecutedWhatsappMessage(
+  t: ExecutedAutoTransferInfo
+): string {
+  const typeLabel =
+    t.transferType === "internal" ? "Antar Akun (Internal)" : "Transfer Keluar";
+  const route =
+    t.transferType === "internal"
+      ? `${t.fromAccount} → ${t.toAccount}`
+      : `${t.fromAccount} → ${t.toAccount} (${t.category})`;
+
+  return (
+    `💸 *Auto Transfer Berhasil Dicatat!*\n\n` +
+    `📌 *Nama:* ${t.name}\n` +
+    `🔄 *Transfer:* ${route}\n` +
+    `💰 *Nominal:* Rp ${formatRupiah(t.amount)}\n` +
+    `🏷️ *Tipe:* ${typeLabel}\n` +
+    `📅 *Jadwal:* Tgl ${t.dayOfMonth} (Periode ${t.periodKey})\n\n` +
+    `✅ _Saldo akun di Budgetly sudah otomatis diperbarui!_`
+  );
+}
+
+export function buildAutoTransferReminderWhatsappMessage(params: {
+  name: string;
+  fromAccount: string;
+  toAccount: string;
+  amount: number;
+  dayOfMonth: number;
+  transferType?: string | null;
+}): string {
+  const typeLabel =
+    params.transferType === "external" ? "Transfer Keluar" : "Antar Akun";
+
+  return (
+    `🔔 *Pengingat Auto Transfer Besok!*\n\n` +
+    `📌 *Nama:* ${params.name}\n` +
+    `🔄 *Transfer:* ${params.fromAccount} → ${params.toAccount}\n` +
+    `💰 *Nominal:* Rp ${formatRupiah(params.amount)}\n` +
+    `🏷️ *Tipe:* ${typeLabel}\n` +
+    `📅 *Jadwal:* Setiap tanggal ${params.dayOfMonth}\n\n` +
+    `💡 _Pastikan saldo *${params.fromAccount}* mencukupi & lakukan transfer di aplikasi bank jika diperlukan._`
+  );
+}
+
+export async function notifyWhatsappAutoTransferExecuted(
+  executed: ExecutedAutoTransferInfo[]
+): Promise<number> {
+  if (!executed.length || !isFonnteConfigured()) return 0;
+
+  let sentCount = 0;
+  for (const t of executed) {
+    try {
+      const targets = await getWhatsappTargets(t.userId, "autoTransfer");
+      if (!targets.length) continue;
+
+      const message = buildAutoTransferExecutedWhatsappMessage(t);
+      for (const target of targets) {
+        const res = await sendFonnteMessage({ target, message });
+        if (res.ok) {
+          sentCount++;
+        } else {
+          console.error(
+            `[Fonnte] Gagal kirim notif auto-transfer #${t.scheduleId} ke ${target}:`,
+            res.reason
+          );
+        }
+      }
+    } catch (err) {
+      console.error(
+        `[Fonnte] Exception notif auto-transfer #${t.scheduleId}:`,
         err
       );
     }

@@ -61,8 +61,8 @@ export async function POST(req: Request) {
   const message =
     `✅ *Tes Notifikasi WhatsApp Budgetly*\n\n` +
     `Koneksi ke *Fonnte* berhasil! 🎉\n` +
-    `Notifikasi pencairan & pengingat jatuh tempo deposito akan dikirim ke nomor ini.\n\n` +
-    `_Budgetly — Pengingat Deposito Otomatis_`;
+    `Notifikasi pencairan deposito & auto transfer rutin akan dikirim ke nomor ini.\n\n` +
+    `_Budgetly — Pengingat Otomatis_`;
 
   const res = await sendFonnteMessage({ target: normalizedPhone, message });
   if (!res.ok) {

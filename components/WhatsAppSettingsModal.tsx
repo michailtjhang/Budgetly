@@ -21,6 +21,7 @@ interface WhatsappSettingData {
     active: boolean;
     notifyOnMatured: boolean;
     notifyBeforeMatured: boolean;
+    notifyAutoTransfer: boolean;
 }
 
 export default function WhatsAppSettingsModal({
@@ -31,6 +32,7 @@ export default function WhatsAppSettingsModal({
     const [active, setActive] = useState(true);
     const [notifyOnMatured, setNotifyOnMatured] = useState(true);
     const [notifyBeforeMatured, setNotifyBeforeMatured] = useState(true);
+    const [notifyAutoTransfer, setNotifyAutoTransfer] = useState(true);
     const [hasExisting, setHasExisting] = useState(false);
     const [fonnteConfigured, setFonnteConfigured] = useState(true);
     const [hasEnvFallback, setHasEnvFallback] = useState(false);
@@ -62,12 +64,14 @@ export default function WhatsAppSettingsModal({
                     setActive(data.setting.active);
                     setNotifyOnMatured(data.setting.notifyOnMatured);
                     setNotifyBeforeMatured(data.setting.notifyBeforeMatured);
+                    setNotifyAutoTransfer(data.setting.notifyAutoTransfer ?? true);
                 } else {
                     setHasExisting(false);
                     setPhoneNumber("");
                     setActive(true);
                     setNotifyOnMatured(true);
                     setNotifyBeforeMatured(true);
+                    setNotifyAutoTransfer(true);
                 }
             })
             .catch(() => {
@@ -102,6 +106,7 @@ export default function WhatsAppSettingsModal({
                     active,
                     notifyOnMatured,
                     notifyBeforeMatured,
+                    notifyAutoTransfer,
                 }),
             });
             const data = await res.json();
@@ -158,6 +163,7 @@ export default function WhatsAppSettingsModal({
             setActive(true);
             setNotifyOnMatured(true);
             setNotifyBeforeMatured(true);
+            setNotifyAutoTransfer(true);
             setFeedback({ type: "ok", text: "Nomor WhatsApp berhasil dihapus." });
         } catch {
             setFeedback({ type: "err", text: "Terjadi kesalahan jaringan saat menghapus." });
@@ -176,7 +182,7 @@ export default function WhatsAppSettingsModal({
                         </div>
                         <div>
                             <h3 className="text-lg font-bold text-gray-900">Notifikasi WhatsApp</h3>
-                            <p className="text-xs text-gray-500">Pengingat & pencairan deposito via Fonnte</p>
+                            <p className="text-xs text-gray-500">Notif deposito & auto transfer via Fonnte</p>
                         </div>
                     </div>
                     <button
@@ -271,6 +277,19 @@ export default function WhatsAppSettingsModal({
                                         <span className="text-xs text-gray-700 leading-snug">
                                             <span className="font-semibold text-gray-900 block">H-3 &amp; H-1 (Pengingat Jatuh Tempo)</span>
                                             Ingatkan sebelum deposito cair (cek ARO / pencairan manual).
+                                        </span>
+                                    </label>
+
+                                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                                        <input
+                                            type="checkbox"
+                                            checked={notifyAutoTransfer}
+                                            onChange={(e) => setNotifyAutoTransfer(e.target.checked)}
+                                            className="mt-0.5 w-4 h-4 rounded accent-emerald-600"
+                                        />
+                                        <span className="text-xs text-gray-700 leading-snug">
+                                            <span className="font-semibold text-gray-900 block">Auto Transfer Rutin (H-1 &amp; Hari-H)</span>
+                                            Pengingat besok &amp; notif saat transfer otomatis tercatat.
                                         </span>
                                     </label>
                                 </div>
