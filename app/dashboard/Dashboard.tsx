@@ -1144,47 +1144,82 @@ export default function Dashboard() {
                 <FinancialChart transactions={filteredByMonth} month={selectedMonth} compact={isApp} />
                 </div>
 
-                <div className={showTab("invest") ? "" : "hidden"}>
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <div ref={invFormRef} className={`bg-white rounded-2xl shadow-sm border p-6 transition-colors ${editingInvId ? "border-emerald-300 ring-2 ring-emerald-500/10" : "border-gray-100"}`}>
-                        <div className="flex items-center justify-between mb-4">
-                            <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                                <TrendingUp className="w-5 h-5 text-emerald-600" />
-                                {editingInvId ? "Edit Portofolio / Deposito" : "Portofolio & Deposito"}
-                            </h3>
+                <div className={showTab("invest") ? "space-y-4 lg:space-y-6" : "hidden"}>
+                {/* Ringkasan Portofolio & Auto Transfer */}
+                {(() => {
+                    const activeInvs = investments.filter((i) => !i.maturedAt);
+                    const totalActive = activeInvs.reduce((s, i) => s + (Number(i.amount) || 0), 0);
+                    const activeSchedules = schedules.filter((s) => s.active);
+                    const monthlyAuto = activeSchedules.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                    return (
+                        <div className={`grid grid-cols-2 lg:grid-cols-4 ${isApp ? "gap-2.5" : "gap-4"}`}>
+                            <div className="col-span-2 lg:col-span-1 relative overflow-hidden rounded-2xl bg-gradient-to-br from-emerald-500 via-emerald-600 to-teal-600 text-white p-4 shadow-lg shadow-emerald-200/60">
+                                <div className="absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/10" />
+                                <p className="relative text-[11px] font-medium text-emerald-50/90 flex items-center gap-1.5">
+                                    <TrendingUp className="w-3.5 h-3.5" /> Total Portofolio Aktif
+                                </p>
+                                <p className="relative text-xl lg:text-2xl font-bold mt-1 tracking-tight">Rp {formatRupiah(totalActive)}</p>
+                                <p className="relative text-[11px] text-emerald-50/80 mt-0.5">{activeInvs.length} aset berjalan</p>
+                            </div>
+                            <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-4">
+                                <p className="text-[11px] font-medium text-gray-500 flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center"><Sparkles className="w-3 h-3" /></span>
+                                    Est. Bunga Bersih
+                                </p>
+                                <p className="text-base lg:text-lg font-bold text-indigo-700 mt-1.5">+Rp {formatRupiah(totalDepositsNetInterest)}</p>
+                                <p className="text-[11px] text-gray-400 mt-0.5">{allDeposits.length} deposito • Pokok Rp {formatRupiah(totalDepositsAmount)}</p>
+                            </div>
+                            <div className={`rounded-2xl border shadow-sm p-4 ${upcomingDepositsCount > 0 ? "bg-amber-50 border-amber-200" : "bg-white border-gray-100"}`}>
+                                <p className={`text-[11px] font-medium flex items-center gap-1.5 ${upcomingDepositsCount > 0 ? "text-amber-700" : "text-gray-500"}`}>
+                                    <span className={`w-5 h-5 rounded-md flex items-center justify-center ${upcomingDepositsCount > 0 ? "bg-amber-100 text-amber-600" : "bg-gray-100 text-gray-500"}`}><Bell className="w-3 h-3" /></span>
+                                    Cair ≤ 7 Hari
+                                </p>
+                                <p className={`text-base lg:text-lg font-bold mt-1.5 ${upcomingDepositsCount > 0 ? "text-amber-900" : "text-gray-700"}`}>
+                                    {upcomingDepositsCount > 0 ? `${upcomingDepositsCount} deposito` : "Belum ada"}
+                                </p>
+                                <p className="text-[11px] text-gray-400 mt-0.5">Notif WA, Telegram &amp; Push</p>
+                            </div>
+                            <div className="rounded-2xl bg-white border border-gray-100 shadow-sm p-4">
+                                <p className="text-[11px] font-medium text-gray-500 flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-md bg-sky-50 text-sky-600 flex items-center justify-center"><Repeat className="w-3 h-3" /></span>
+                                    Auto Transfer / Bln
+                                </p>
+                                <p className="text-base lg:text-lg font-bold text-gray-900 mt-1.5">Rp {formatRupiah(monthlyAuto)}</p>
+                                <p className="text-[11px] text-gray-400 mt-0.5">{activeSchedules.length} jadwal aktif</p>
+                            </div>
+                        </div>
+                    );
+                })()}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-6 items-start">
+                    <div ref={invFormRef} className={`bg-white rounded-2xl shadow-sm border p-4 sm:p-6 lg:order-1 transition-colors ${editingInvId ? "border-emerald-300 ring-2 ring-emerald-500/10" : "border-gray-100"}`}>
+                        <div className="flex items-center justify-between gap-3 mb-5">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
+                                    <TrendingUp className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <h3 className="text-base lg:text-lg font-semibold text-gray-900 truncate">
+                                        {editingInvId ? "Edit Portofolio / Deposito" : "Portofolio & Deposito"}
+                                    </h3>
+                                    <p className="text-xs text-gray-500 truncate">
+                                        {editingInvId ? "Ubah detail lalu simpan perubahan" : "Catat deposito, reksa dana, saham, emas & lainnya"}
+                                    </p>
+                                </div>
+                            </div>
                             {editingInvId && (
                                 <button
                                     type="button"
                                     onClick={resetInvestmentForm}
-                                    className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1 bg-rose-50 px-2.5 py-1 rounded-full font-medium"
+                                    className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1 bg-rose-50 px-2.5 py-1 rounded-full font-medium shrink-0"
                                 >
                                     <XCircle className="w-3.5 h-3.5" /> Batal
                                 </button>
                             )}
                         </div>
 
-                        {/* Ringkasan Cepat Deposito */}
-                        {allDeposits.length > 0 && (
-                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-4">
-                                <div className="rounded-xl bg-emerald-50 border border-emerald-100 p-3">
-                                    <p className="text-[11px] font-medium text-emerald-700">Pokok Deposito ({allDeposits.length})</p>
-                                    <p className="text-sm font-bold text-emerald-900 mt-0.5">Rp {formatRupiah(totalDepositsAmount)}</p>
-                                </div>
-                                <div className="rounded-xl bg-indigo-50 border border-indigo-100 p-3">
-                                    <p className="text-[11px] font-medium text-indigo-700">Est. Bunga Bersih</p>
-                                    <p className="text-sm font-bold text-indigo-900 mt-0.5">+Rp {formatRupiah(totalDepositsNetInterest)}</p>
-                                </div>
-                                <div className={`col-span-2 sm:col-span-1 rounded-xl border p-3 ${upcomingDepositsCount > 0 ? "bg-amber-50 border-amber-200" : "bg-gray-50 border-gray-100"}`}>
-                                    <p className={`text-[11px] font-medium ${upcomingDepositsCount > 0 ? "text-amber-700" : "text-gray-500"}`}>Cair ≤ 7 Hari</p>
-                                    <p className={`text-sm font-bold mt-0.5 ${upcomingDepositsCount > 0 ? "text-amber-900" : "text-gray-700"}`}>
-                                        {upcomingDepositsCount > 0 ? `${upcomingDepositsCount} deposito` : "Belum ada"}
-                                    </p>
-                                </div>
-                            </div>
-                        )}
-
                         {/* Form Tambah / Edit Investasi & Deposito */}
-                        <div className="grid grid-cols-2 gap-2 mb-4">
+                        <div className="grid grid-cols-2 gap-3 mb-2">
                             <input
                                 value={invName}
                                 onChange={(e) => setInvName(e.target.value)}
@@ -1203,7 +1238,7 @@ export default function Dashboard() {
                                             if (!editingInvId) setInvFundingAccount("Jago");
                                         }
                                     }}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                                 >
                                     {INVESTMENT_TYPES.map((option) => (
                                         <option key={option} value={option}>{option}</option>
@@ -1221,7 +1256,7 @@ export default function Dashboard() {
                                             setInvFundingAccount(nextPlatform);
                                         }
                                     }}
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white"
+                                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
                                 >
                                     {(invType === "Deposito" ? DIGITAL_BANKS : INVESTMENT_PLATFORMS).map((option) => (
                                         <option key={option} value={option}>{option}</option>
@@ -1399,15 +1434,29 @@ export default function Dashboard() {
                             <button
                                 onClick={saveInvestment}
                                 disabled={invLoading}
-                                className="col-span-2 py-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70"
+                                className="col-span-2 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl font-semibold text-sm transition-all shadow-sm disabled:opacity-70"
                             >
                                 {invLoading ? "Menyimpan..." : editingInvId ? "Update Portofolio" : invType === "Deposito" ? "Simpan Deposito" : "Simpan Portofolio"}
                             </button>
                         </div>
 
+                    </div>
+
+                    {/* Daftar Aset */}
+                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 sm:p-6 lg:col-span-2 lg:order-3">
+                        <div className="flex items-center gap-3 mb-4">
+                            <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                                <Wallet className="w-5 h-5" />
+                            </span>
+                            <div className="min-w-0">
+                                <h3 className="text-base lg:text-lg font-semibold text-gray-900">Daftar Aset</h3>
+                                <p className="text-xs text-gray-500">{filteredInvestments.length} dari {investments.length} aset ditampilkan</p>
+                            </div>
+                        </div>
+
                         {/* Filter Portofolio & Deposito */}
                         {investments.length > 0 && (
-                            <div className="space-y-2.5 mb-4 pt-3 border-t border-gray-100">
+                            <div className="space-y-2.5 mb-4">
                                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                                     {["all", "Deposito", "Reksa Dana", "Saham", "Emas", "Crypto", "Obligasi", "Lainnya"]
                                         .filter((t) => t === "all" || t === "Deposito" || investments.some((i) => i.type === t))
@@ -1488,7 +1537,7 @@ export default function Dashboard() {
                         ) : filteredInvestments.length === 0 ? (
                             <p className="text-sm text-gray-400 text-center py-4">Tidak ada aset yang cocok dengan filter ini.</p>
                         ) : (
-                            <div className="space-y-3">
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                                 {filteredInvestments.map((inves) => {
                                     const isDeposit = inves.type === "Deposito";
                                     const daysLeft = isDeposit ? getDaysUntilMaturity(inves.maturityDate) : null;
@@ -1530,11 +1579,11 @@ export default function Dashboard() {
                                     }
 
                                     return (
-                                        <div key={inves.id} className={`p-3 rounded-xl border ${daysLeft !== null && daysLeft >= 0 && daysLeft <= 3 ? "bg-amber-50/60 border-amber-200" : "bg-gray-50 border-transparent"}`}>
-                                            <div className="flex items-start justify-between gap-2">
+                                        <div key={inves.id} className={`rounded-2xl border p-3.5 sm:p-4 transition-shadow hover:shadow-md ${daysLeft !== null && daysLeft >= 0 && daysLeft <= 3 ? "bg-amber-50/70 border-amber-200" : "bg-white border-gray-100 shadow-sm"}`}>
+                                            <div className="flex items-start justify-between gap-3">
                                                 <div className="min-w-0 flex-1">
-                                                    <p className="font-semibold text-gray-900 text-sm truncate">{inves.name}</p>
-                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                    <p className="font-semibold text-gray-900 text-sm sm:text-[15px] truncate">{inves.name}</p>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${getAccountColor(inves.platform)}`}>
                                                             {inves.platform}
                                                         </span>
@@ -1547,70 +1596,83 @@ export default function Dashboard() {
                                                             </span>
                                                         ) : null}
                                                     </div>
-                                                    {isDeposit && interestInfo && (
-                                                        <p className="text-[11px] text-gray-600 mt-1.5">
-                                                            Bunga bersih <b className="text-emerald-700">+Rp {formatRupiah(interestInfo.netInterest)}</b>
-                                                            {interestInfo.taxRate > 0 && <span className="text-gray-400"> (pajak {interestInfo.taxRate}%)</span>}
-                                                            {" • "}Total cair <b className="text-gray-900">Rp {formatRupiah(interestInfo.totalMaturityAmount)}</b>
+                                                </div>
+                                                <div className="text-right shrink-0">
+                                                    <p className="text-[10px] uppercase tracking-wide text-gray-400">Pokok</p>
+                                                    <p className="font-bold text-emerald-600 text-sm sm:text-base">Rp {formatRupiah(inves.amount)}</p>
+                                                </div>
+                                            </div>
+
+                                            {isDeposit && interestInfo && (
+                                                <div className="mt-3 grid grid-cols-2 gap-2">
+                                                    <div className="rounded-xl bg-emerald-50 px-3 py-2">
+                                                        <p className="text-[10px] text-emerald-700">
+                                                            Bunga bersih{interestInfo.taxRate > 0 ? ` (pajak ${interestInfo.taxRate}%)` : ""}
                                                         </p>
-                                                    )}
-                                                    {isDeposit && (
-                                                        <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                                                            {inves.startDate && inves.maturityDate && (
-                                                                <span className="text-[11px] text-gray-600 flex items-center gap-1">
-                                                                    <Calendar className="w-3 h-3" />
-                                                                    {formatDateIndoShort(inves.startDate)} → <b>{formatDateIndoShort(inves.maturityDate)}</b>
-                                                                </span>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => daysLeft === null ? handleEditInvestment(inves) : undefined}
-                                                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusClass} ${daysLeft === null ? "underline cursor-pointer" : "cursor-default"}`}
-                                                            >
-                                                                {statusLabel}
-                                                            </button>
-                                                            {inves.transactionId && inves.fundingAccount && (
-                                                                <span className="text-[10px] text-gray-500">
-                                                                    • Terpotong dari {inves.fundingAccount}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                    )}
+                                                        <p className="text-xs font-bold text-emerald-800">+Rp {formatRupiah(interestInfo.netInterest)}</p>
+                                                    </div>
+                                                    <div className="rounded-xl bg-gray-50 px-3 py-2">
+                                                        <p className="text-[10px] text-gray-500">Total cair</p>
+                                                        <p className="text-xs font-bold text-gray-900">Rp {formatRupiah(interestInfo.totalMaturityAmount)}</p>
+                                                    </div>
                                                 </div>
-                                                <div className="flex items-center gap-1.5 shrink-0">
-                                                    <span className="font-bold text-emerald-600 text-sm mr-1">Rp {formatRupiah(inves.amount)}</span>
+                                            )}
+
+                                            {isDeposit && (
+                                                <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
+                                                    {inves.startDate && inves.maturityDate && (
+                                                        <span className="text-[11px] text-gray-600 flex items-center gap-1">
+                                                            <Calendar className="w-3 h-3" />
+                                                            {formatDateIndoShort(inves.startDate)} → <b>{formatDateIndoShort(inves.maturityDate)}</b>
+                                                        </span>
+                                                    )}
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleEditInvestment(inves)}
-                                                        className="p-1.5 text-indigo-500 hover:bg-indigo-100 rounded-lg transition-colors"
-                                                        title="Edit / Atur Tanggal, Tenor & Bunga"
-                                                        aria-label={`Edit ${inves.name}`}
+                                                        onClick={() => daysLeft === null ? handleEditInvestment(inves) : undefined}
+                                                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusClass} ${daysLeft === null ? "underline cursor-pointer" : "cursor-default"}`}
                                                     >
-                                                        <Pencil className="w-3.5 h-3.5" />
+                                                        {statusLabel}
                                                     </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => {
-                                                            const hasLinkedTx = Boolean(inves.transactionId || inves.payoutTransactionId || inves.interestTransactionId);
-                                                            const msg = hasLinkedTx
-                                                                ? "Hapus portofolio ini? Transaksi potong saldo / pencairan terkait juga akan dihapus agar saldo tetap akurat."
-                                                                : "Hapus portofolio ini?";
-                                                            if (confirm(msg)) {
-                                                                fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then(async (res) => {
-                                                                    if (res.ok) {
-                                                                        setInvestments(investments.filter((item) => item.id !== inves.id));
-                                                                        if (hasLinkedTx) await refreshTransactions();
-                                                                    }
-                                                                });
-                                                            }
-                                                        }}
-                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                                                        title="Hapus"
-                                                        aria-label={`Hapus ${inves.name}`}
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
+                                                    {inves.transactionId && inves.fundingAccount && (
+                                                        <span className="text-[10px] text-gray-500">
+                                                            • Terpotong dari {inves.fundingAccount}
+                                                        </span>
+                                                    )}
                                                 </div>
+                                            )}
+
+                                            <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-end gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleEditInvestment(inves)}
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1"
+                                                    title="Edit / Atur Tanggal, Tenor & Bunga"
+                                                    aria-label={`Edit ${inves.name}`}
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" /> Edit
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const hasLinkedTx = Boolean(inves.transactionId || inves.payoutTransactionId || inves.interestTransactionId);
+                                                        const msg = hasLinkedTx
+                                                            ? "Hapus portofolio ini? Transaksi potong saldo / pencairan terkait juga akan dihapus agar saldo tetap akurat."
+                                                            : "Hapus portofolio ini?";
+                                                        if (confirm(msg)) {
+                                                            fetch(`/api/investments/${inves.id}`, { method: "DELETE" }).then(async (res) => {
+                                                                if (res.ok) {
+                                                                    setInvestments(investments.filter((item) => item.id !== inves.id));
+                                                                    if (hasLinkedTx) await refreshTransactions();
+                                                                }
+                                                            });
+                                                        }
+                                                    }}
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-50 rounded-lg transition-colors flex items-center gap-1"
+                                                    title="Hapus"
+                                                    aria-label={`Hapus ${inves.name}`}
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                                </button>
                                             </div>
                                         </div>
                                     );
@@ -1619,76 +1681,80 @@ export default function Dashboard() {
                         )}
                     </div>
 
-                    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-                        <div className="flex items-start justify-between gap-2 mb-4">
-                            <div>
-                                <h3 className="text-lg font-semibold text-gray-800 flex items-center gap-2">
-                                    <Repeat className="w-5 h-5 text-indigo-600" />
-                                    {editingSchId ? "Edit Auto Transfer" : "Auto Transfer Rutin"}
-                                </h3>
-                                <p className="text-xs text-gray-500 mt-0.5">
-                                    Otomatis catat transfer bulanan + notif WA, Telegram &amp; Push
-                                </p>
+                    <div className={`bg-white rounded-2xl shadow-sm border p-4 sm:p-6 lg:order-2 transition-colors ${editingSchId ? "border-indigo-300 ring-2 ring-indigo-500/10" : "border-gray-100"}`}>
+                        <div className="flex items-center justify-between gap-3 mb-5">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                                    <Repeat className="w-5 h-5" />
+                                </span>
+                                <div className="min-w-0">
+                                    <h3 className="text-base lg:text-lg font-semibold text-gray-900 truncate">
+                                        {editingSchId ? "Edit Auto Transfer" : "Auto Transfer Rutin"}
+                                    </h3>
+                                    <p className="text-xs text-gray-500">
+                                        Catat transfer bulanan otomatis + notif WA, Telegram &amp; Push
+                                    </p>
+                                </div>
                             </div>
                             {editingSchId && (
                                 <button
                                     type="button"
                                     onClick={resetScheduleForm}
-                                    className="text-xs font-medium text-gray-500 hover:text-gray-700 px-2 py-1 rounded-lg hover:bg-gray-100"
+                                    className="text-xs text-rose-500 hover:text-rose-700 flex items-center gap-1 bg-rose-50 px-2.5 py-1 rounded-full font-medium shrink-0"
                                 >
-                                    Batal
+                                    <XCircle className="w-3.5 h-3.5" /> Batal
                                 </button>
                             )}
                         </div>
 
                         {/* Mode Toggle */}
-                        <div className="grid grid-cols-2 gap-1.5 bg-gray-100 p-1 rounded-xl mb-3">
+                        <div className="grid grid-cols-2 gap-1 bg-gray-100 p-1 rounded-xl mb-4">
                             <button
                                 type="button"
                                 onClick={() => {
                                     setSchType("internal");
                                     if (!allAccounts.includes(schTo)) setSchTo(allAccounts.find((a) => a !== schFrom) || "Bibit");
                                 }}
-                                className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${schType === "internal" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                                className={`py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${schType === "internal" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
                             >
-                                Antar Akun
+                                <Repeat className="w-3.5 h-3.5" /> Antar Akun
                             </button>
                             <button
                                 type="button"
                                 onClick={() => setSchType("external")}
-                                className={`py-1.5 rounded-lg text-xs font-semibold transition-all ${schType === "external" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+                                className={`py-2 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${schType === "external" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
                             >
-                                Transfer Keluar
+                                <ArrowUpCircle className="w-3.5 h-3.5" /> Transfer Keluar
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 mb-3">
+                        <div className="grid grid-cols-2 gap-3 mb-4">
                             {schType === "external" && (
                                 <div className="col-span-2">
-                                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">
-                                        Nama / Catatan *
+                                    <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                        Nama / Catatan <span className="text-rose-500">*</span>
                                     </label>
                                     <input
                                         value={schName}
                                         onChange={(e) => setSchName(e.target.value)}
                                         placeholder="Wajib diisi (cth: Kirim ortu / Bayar kost)"
                                         required
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                        className="w-full px-3 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 text-sm"
                                     />
                                 </div>
                             )}
                             <div>
-                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Dari Akun</label>
-                                <select value={schFrom} onChange={(e) => setSchFrom(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                <label className="block text-[11px] font-medium text-gray-600 mb-1">Dari Akun</label>
+                                <select value={schFrom} onChange={(e) => setSchFrom(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                                     {allAccounts.map((option) => (<option key={option} value={option}>{option}</option>))}
                                 </select>
                             </div>
                             <div>
-                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">
+                                <label className="block text-[11px] font-medium text-gray-600 mb-1">
                                     {schType === "internal" ? "Ke Akun" : "Tujuan"}
                                 </label>
                                 {schType === "internal" ? (
-                                    <select value={schTo} onChange={(e) => setSchTo(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                    <select value={schTo} onChange={(e) => setSchTo(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                                         {allAccounts.map((option) => (<option key={option} value={option}>{option}</option>))}
                                     </select>
                                 ) : (
@@ -1696,23 +1762,23 @@ export default function Dashboard() {
                                         value={schTo}
                                         onChange={(e) => setSchTo(e.target.value)}
                                         placeholder="cth: Ibu / Pemilik Kost"
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                        className="w-full px-3 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 text-sm"
                                     />
                                 )}
                             </div>
                             <div>
-                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Nominal (Rp)</label>
+                                <label className="block text-[11px] font-medium text-gray-600 mb-1">Nominal (Rp)</label>
                                 <input
                                     type="number"
                                     value={schAmount}
                                     onChange={(e) => setSchAmount(e.target.value === "" ? "" : Number(e.target.value))}
                                     placeholder="500000"
-                                    className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                    className="w-full px-3 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-400 text-sm"
                                 />
                             </div>
                             <div>
-                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Setiap Tanggal</label>
-                                <select value={schDay} onChange={(e) => setSchDay(Number(e.target.value))} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                <label className="block text-[11px] font-medium text-gray-600 mb-1">Setiap Tanggal</label>
+                                <select value={schDay} onChange={(e) => setSchDay(Number(e.target.value))} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                                     {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
                                         <option key={day} value={day}>Tanggal {day}{day >= 29 ? " (akhir bln)" : ""}</option>
                                     ))}
@@ -1720,8 +1786,8 @@ export default function Dashboard() {
                             </div>
                             {schType === "external" && (
                                 <div className="col-span-2">
-                                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Kategori Pengeluaran</label>
-                                    <select value={schCategory} onChange={(e) => setSchCategory(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
+                                    <label className="block text-[11px] font-medium text-gray-600 mb-1">Kategori Pengeluaran</label>
+                                    <select value={schCategory} onChange={(e) => setSchCategory(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20">
                                         {CATEGORY_OPTIONS.map((c) => (
                                             <option key={c.name} value={c.name}>{c.icon} {c.name}</option>
                                         ))}
@@ -1729,7 +1795,7 @@ export default function Dashboard() {
                                 </div>
                             )}
                             {!editingSchId && schDay <= todayWibDay && (
-                                <label className="col-span-2 flex items-start gap-2 text-xs text-gray-700 bg-indigo-50/70 border border-indigo-100 rounded-xl px-3 py-2 cursor-pointer">
+                                <label className="col-span-2 flex items-start gap-2 text-xs text-gray-700 bg-indigo-50/70 border border-indigo-100 rounded-xl px-3 py-2.5 cursor-pointer">
                                     <input
                                         type="checkbox"
                                         checked={schRunThisMonth}
@@ -1751,86 +1817,98 @@ export default function Dashboard() {
                             <button
                                 onClick={saveSchedule}
                                 disabled={schLoading}
-                                className="col-span-2 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-medium text-sm transition-all disabled:opacity-70"
+                                className="col-span-2 py-3 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-xl font-semibold text-sm transition-all shadow-sm disabled:opacity-70"
                             >
                                 {schLoading ? "Menyimpan..." : editingSchId ? "Simpan Perubahan" : "Simpan Auto Transfer"}
                             </button>
                         </div>
 
+                        <div className="flex items-center justify-between mb-3 pt-4 border-t border-gray-100">
+                            <p className="text-sm font-semibold text-gray-800">Jadwal Kamu</p>
+                            <span className="text-[11px] font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">{schedules.length} jadwal</span>
+                        </div>
+
                         {schedules.length === 0 ? (
-                            <p className="text-sm text-gray-400 text-center py-4">Belum ada jadwal auto transfer. Buat jadwal rutin seperti Jago → Bibit atau kirim bulanan.</p>
+                            <div className="text-center py-6 px-4 rounded-2xl border border-dashed border-gray-200 bg-gray-50/50">
+                                <Repeat className="w-7 h-7 text-gray-300 mx-auto mb-2" />
+                                <p className="text-sm text-gray-500">Belum ada jadwal auto transfer.</p>
+                                <p className="text-xs text-gray-400 mt-0.5">Buat jadwal rutin seperti Jago → Bibit atau kirim bulanan.</p>
+                            </div>
                         ) : (
                             <div className="space-y-3">
                                 {schedules.map((schedule) => {
                                     const isExternal = schedule.transferType === "external";
                                     const ranThisMonth = schedule.lastRunPeriod === currentWibPeriodKey;
+                                    const isDefaultName = schedule.name === `${schedule.fromAccount} → ${schedule.toAccount}`;
                                     return (
                                         <div
                                             key={schedule.id}
-                                            className={`p-3 rounded-xl border transition-colors ${schedule.active ? "bg-gray-50 border-gray-100" : "bg-gray-50/50 border-dashed border-gray-200 opacity-75"}`}
+                                            className={`rounded-2xl border p-3.5 transition-all ${schedule.active ? "bg-white border-gray-100 shadow-sm hover:shadow-md" : "bg-gray-50/60 border-dashed border-gray-200 opacity-80"}`}
                                         >
-                                            <div className="flex items-start justify-between gap-2">
-                                                <div className="min-w-0">
-                                                    <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                                            <div className="flex items-start gap-3">
+                                                <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isExternal ? "bg-amber-100 text-amber-600" : "bg-indigo-100 text-indigo-600"}`}>
+                                                    {isExternal ? <ArrowUpCircle className="w-4.5 h-4.5" /> : <Repeat className="w-4.5 h-4.5" />}
+                                                </span>
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex items-start justify-between gap-2">
                                                         <p className="font-semibold text-gray-900 text-sm truncate">{schedule.name}</p>
-                                                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full ${isExternal ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-700"}`}>
+                                                        <p className="font-bold text-gray-900 text-sm shrink-0">Rp {formatRupiah(schedule.amount)}</p>
+                                                    </div>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                                                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isExternal ? "bg-amber-100 text-amber-800" : "bg-indigo-100 text-indigo-700"}`}>
                                                             {isExternal ? "Keluar" : "Antar Akun"}
                                                         </span>
                                                         {!schedule.active ? (
-                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-600">Nonaktif</span>
+                                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-gray-200 text-gray-600">Nonaktif</span>
                                                         ) : ranThisMonth ? (
-                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Jalan bulan ini</span>
+                                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">✓ Jalan bulan ini</span>
                                                         ) : (
-                                                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">Tgl {schedule.dayOfMonth}</span>
+                                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">Menunggu tgl {schedule.dayOfMonth}</span>
                                                         )}
+                                                        <span className="text-[11px] text-gray-500 flex items-center gap-1">
+                                                            <Calendar className="w-3 h-3" /> Setiap tgl {schedule.dayOfMonth}
+                                                        </span>
                                                     </div>
-                                                    <p className="text-xs text-gray-500">
-                                                        {schedule.name === `${schedule.fromAccount} → ${schedule.toAccount}` ? (
-                                                            <>
-                                                                Setiap tgl {schedule.dayOfMonth} •{" "}
-                                                                <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
-                                                            </>
-                                                        ) : (
-                                                            <>
-                                                                Setiap tgl {schedule.dayOfMonth}: <span className="font-medium text-gray-700">{schedule.fromAccount} → {schedule.toAccount}</span> •{" "}
-                                                                <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
-                                                            </>
-                                                        )}
-                                                    </p>
-                                                </div>
-                                                <div className="flex items-center gap-1 shrink-0">
-                                                    {schedule.active && !ranThisMonth && (
-                                                        <button
-                                                            onClick={() => runScheduleNow(schedule)}
-                                                            disabled={runningSchId === schedule.id}
-                                                            className="px-2 py-1 text-[11px] font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50"
-                                                            title="Jalankan sekarang untuk bulan ini"
-                                                        >
-                                                            {runningSchId === schedule.id ? "..." : "Jalankan"}
-                                                        </button>
+                                                    {!isDefaultName && (
+                                                        <p className="text-[11px] text-gray-500 mt-1.5">
+                                                            {schedule.fromAccount} → <span className="font-medium text-gray-700">{schedule.toAccount}</span>
+                                                        </p>
                                                     )}
-                                                    <button
-                                                        onClick={() => toggleScheduleActive(schedule)}
-                                                        className={`p-1.5 rounded-lg transition-colors ${schedule.active ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}
-                                                        title={schedule.active ? "Pause jadwal" : "Aktifkan jadwal"}
-                                                    >
-                                                        {schedule.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                                                    </button>
-                                                    <button
-                                                        onClick={() => startEditSchedule(schedule)}
-                                                        className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                                                        title="Edit"
-                                                    >
-                                                        <Pencil className="w-3.5 h-3.5" />
-                                                    </button>
-                                                    <button
-                                                        onClick={() => deleteSchedule(schedule.id)}
-                                                        className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
-                                                        title="Hapus"
-                                                    >
-                                                        <Trash2 className="w-3.5 h-3.5" />
-                                                    </button>
                                                 </div>
+                                            </div>
+                                            <div className="mt-3 pt-2.5 border-t border-gray-100 flex flex-wrap items-center justify-end gap-1.5">
+                                                {schedule.active && !ranThisMonth && (
+                                                    <button
+                                                        onClick={() => runScheduleNow(schedule)}
+                                                        disabled={runningSchId === schedule.id}
+                                                        className="px-2.5 py-1.5 text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg transition-colors disabled:opacity-50 flex items-center gap-1"
+                                                        title="Jalankan sekarang untuk bulan ini"
+                                                    >
+                                                        <Play className="w-3 h-3" /> {runningSchId === schedule.id ? "..." : "Jalankan"}
+                                                    </button>
+                                                )}
+                                                <button
+                                                    onClick={() => toggleScheduleActive(schedule)}
+                                                    className={`px-2.5 py-1.5 text-xs font-medium rounded-lg transition-colors flex items-center gap-1 ${schedule.active ? "text-amber-600 hover:bg-amber-50" : "text-emerald-600 hover:bg-emerald-50"}`}
+                                                    title={schedule.active ? "Pause jadwal" : "Aktifkan jadwal"}
+                                                >
+                                                    {schedule.active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                                                    {schedule.active ? "Pause" : "Aktifkan"}
+                                                </button>
+                                                <button
+                                                    onClick={() => startEditSchedule(schedule)}
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors flex items-center gap-1"
+                                                    title="Edit"
+                                                >
+                                                    <Pencil className="w-3.5 h-3.5" /> Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => deleteSchedule(schedule.id)}
+                                                    className="px-2.5 py-1.5 text-xs font-medium text-rose-500 hover:bg-rose-50 rounded-lg transition-colors flex items-center gap-1"
+                                                    title="Hapus"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" /> Hapus
+                                                </button>
                                             </div>
                                         </div>
                                     );
