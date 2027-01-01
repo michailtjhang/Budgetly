@@ -12,6 +12,8 @@ export interface AccountSettingItem {
     taxRate: number;
     adminFee: number;
     billingDay: number;
+    interestFrequency?: "daily" | "monthly";
+    lastInterestDate?: string | null;
     active: boolean;
     lastRunPeriod: string | null;
     note: string | null;
@@ -44,6 +46,7 @@ export default function AccountSettingsModal({
     const [taxRate, setTaxRate] = useState("20");
     const [adminFee, setAdminFee] = useState("11500");
     const [billingDay, setBillingDay] = useState(16);
+    const [interestFrequency, setInterestFrequency] = useState<"daily" | "monthly">("monthly");
     const [active, setActive] = useState(true);
     const [note, setNote] = useState("");
     const [applyThisMonth, setApplyThisMonth] = useState(false);
@@ -64,6 +67,7 @@ export default function AccountSettingsModal({
             setTaxRate(String(existing.taxRate ?? 20));
             setAdminFee(String(existing.adminFee ?? 0));
             setBillingDay(existing.billingDay || 1);
+            setInterestFrequency(existing.interestFrequency === "daily" ? "daily" : "monthly");
             setActive(existing.active);
             setNote(existing.note || "");
             return;
@@ -75,6 +79,7 @@ export default function AccountSettingsModal({
             setTaxRate(String(preset.taxRate));
             setAdminFee(String(preset.adminFee));
             setBillingDay(preset.billingDay);
+            setInterestFrequency(preset.interestFrequency === "daily" ? "daily" : "monthly");
             setActive(true);
             setNote(preset.note);
         } else {
@@ -83,6 +88,7 @@ export default function AccountSettingsModal({
             setTaxRate("20");
             setAdminFee("0");
             setBillingDay(28);
+            setInterestFrequency("monthly");
             setActive(true);
             setNote("");
         }
@@ -106,16 +112,18 @@ export default function AccountSettingsModal({
         setSaving(true);
         setFeedback(null);
         try {
+            const isDailyMode = kind === "digital" && interestFrequency === "daily";
             const payload = {
                 accountName: accountName.trim(),
                 kind,
                 interestRate: kind === "digital" ? Math.max(0, Number(interestRate.replace(",", ".")) || 0) : 0,
                 taxRate: kind === "digital" ? Math.max(0, Math.min(100, Number(taxRate) || 0)) : 0,
                 adminFee: Math.max(0, Number(adminFee) || 0),
+                interestFrequency: isDailyMode ? "daily" : "monthly",
                 billingDay: Math.max(1, Math.min(31, Number(billingDay) || 1)),
                 active,
                 note: note.trim() || null,
-                applyThisMonth: isDueThisMonth ? applyThisMonth : false,
+                applyThisMonth: isDailyMode ? applyThisMonth : isDueThisMonth ? applyThisMonth : false,
             };
             const res = await fetch("/api/account-settings", {
                 method: "POST",
@@ -145,9 +153,11 @@ export default function AccountSettingsModal({
             } else {
                 setFeedback(
                     active
-                        ? isDueThisMonth
-                            ? `Tersimpan! Berlaku otomatis mulai bulan depan (tgl ${payload.billingDay}).`
-                            : `Tersimpan! Akan berjalan otomatis tgl ${payload.billingDay} bulan ini.`
+                        ? isDailyMode
+                            ? `Tersimpan! Bunga harian (${payload.interestRate}% p.a. ÷ 365) akan masuk otomatis setiap hari mulai besok.`
+                            : isDueThisMonth
+                                ? `Tersimpan! Berlaku otomatis mulai bulan depan (tgl ${payload.billingDay}).`
+                                : `Tersimpan! Akan berjalan otomatis tgl ${payload.billingDay} bulan ini.`
                         : "Tersimpan (nonaktif)."
                 );
             }
@@ -168,19 +178,29 @@ export default function AccountSettingsModal({
     };
 
     const selectedBalance = accountBalances[accountName] || 0;
+    const parsedRate = Number(interestRate.replace(",", ".")) || 0;
+    const parsedTax = Number(taxRate) || 0;
+    const estDailyInterest =
+        kind === "digital" && selectedBalance > 0 && parsedRate > 0
+            ? (() => {
+                const gross = Math.round(selectedBalance * (parsedRate / 100) * (1 / 365));
+                const tax = Math.round(gross * (Math.max(0, Math.min(100, parsedTax)) / 100));
+                return Math.max(0, gross - tax);
+            })()
+            : 0;
     const estMonthlyInterest =
-        kind === "digital" && selectedBalance > 0 && Number(interestRate) > 0
+        kind === "digital" && selectedBalance > 0 && parsedRate > 0
             ? Math.round(
                 selectedBalance *
-                (Number(interestRate.replace(",", ".")) / 100) *
+                (parsedRate / 100) *
                 (30 / 365) *
-                (1 - (Number(taxRate) || 0) / 100)
+                (1 - Math.max(0, Math.min(100, parsedTax)) / 100)
             )
             : 0;
 
     return (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-sm p-0 sm:p-4 animate-in fade-in duration-150">
-            <div className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]">
                 {/* Header */}
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
                     <div className="flex items-center gap-2.5">
@@ -189,7 +209,7 @@ export default function AccountSettingsModal({
                         </div>
                         <div>
                             <h3 className="font-bold text-gray-900 text-sm sm:text-base">Bunga & Admin Akun</h3>
-                            <p className="text-[11px] text-gray-500">Aturan otomatis bulanan untuk rekening (bukan deposito)</p>
+                            <p className="text-[11px] text-gray-500">Aturan otomatis bunga harian/bulanan &amp; admin rekening (bukan deposito)</p>
                         </div>
                     </div>
                     <button
@@ -276,6 +296,31 @@ export default function AccountSettingsModal({
                         {/* Fields */}
                         {kind === "digital" ? (
                             <div className="grid grid-cols-2 gap-2.5">
+                                <div className="col-span-2">
+                                    <label className="block text-[11px] font-medium text-gray-600 mb-1">Frekuensi Cair Bunga</label>
+                                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-white rounded-xl border border-gray-200">
+                                        <button
+                                            type="button"
+                                            onClick={() => { setInterestFrequency("daily"); setApplyThisMonth(false); }}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all ${interestFrequency === "daily"
+                                                ? "bg-emerald-600 text-white shadow-sm"
+                                                : "text-gray-500 hover:text-gray-700"
+                                                }`}
+                                        >
+                                            Tiap Hari (Harian)
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setInterestFrequency("monthly"); setApplyThisMonth(false); }}
+                                            className={`py-1.5 px-2 rounded-lg text-[11px] font-semibold transition-all ${interestFrequency === "monthly"
+                                                ? "bg-indigo-600 text-white shadow-sm"
+                                                : "text-gray-500 hover:text-gray-700"
+                                                }`}
+                                        >
+                                            Tiap Bulan (Bulanan)
+                                        </button>
+                                    </div>
+                                </div>
                                 <div>
                                     <label className="block text-[11px] font-medium text-gray-600 mb-1">Bunga (% p.a.)</label>
                                     <input
@@ -299,7 +344,7 @@ export default function AccountSettingsModal({
                                         className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm"
                                     />
                                 </div>
-                                <div>
+                                <div className={interestFrequency === "daily" && !(Number(adminFee) > 0) ? "col-span-2" : ""}>
                                     <label className="block text-[11px] font-medium text-gray-600 mb-1">Admin Bulanan (Rp)</label>
                                     <input
                                         type="number"
@@ -309,21 +354,41 @@ export default function AccountSettingsModal({
                                         className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block text-[11px] font-medium text-gray-600 mb-1">Tanggal Proses</label>
-                                    <input
-                                        type="number"
-                                        min="1"
-                                        max="31"
-                                        value={billingDay}
-                                        onChange={(e) => setBillingDay(Number(e.target.value))}
-                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm"
-                                    />
-                                </div>
-                                {estMonthlyInterest > 0 && (
-                                    <p className="col-span-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2">
-                                        Estimasi bunga bersih bulan ini dari saldo <b>Rp {formatRupiah(selectedBalance)}</b>: <b>+Rp {formatRupiah(estMonthlyInterest)}</b>/bln
+                                {(interestFrequency === "monthly" || Number(adminFee) > 0) && (
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-gray-600 mb-1">
+                                            {interestFrequency === "daily" ? "Tanggal Potong Admin" : "Tanggal Proses"}
+                                        </label>
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            max="31"
+                                            value={billingDay}
+                                            onChange={(e) => setBillingDay(Number(e.target.value))}
+                                            className="w-full px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm"
+                                        />
+                                    </div>
+                                )}
+                                {interestFrequency === "daily" ? (
+                                    <p className="col-span-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2 leading-relaxed">
+                                        {selectedBalance > 0 && parsedRate > 0 ? (
+                                            <>
+                                                Est. bunga bersih harian (<b>{interestRate}% p.a. ÷ 365</b>):{" "}
+                                                <b>+Rp {formatRupiah(estDailyInterest)}/hari</b>{" "}
+                                                <span className="text-emerald-600">(≈ +Rp {formatRupiah(estDailyInterest * 30)}/30 hr)</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                Rumus harian: Saldo × (<b>{interestRate || 0}% ÷ 365</b>) − pajak <b>{taxRate || 0}%</b>, otomatis masuk setiap hari.
+                                            </>
+                                        )}
                                     </p>
+                                ) : (
+                                    estMonthlyInterest > 0 && (
+                                        <p className="col-span-2 text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-xl px-3 py-2">
+                                            Estimasi bunga bersih bulan ini dari saldo <b>Rp {formatRupiah(selectedBalance)}</b>: <b>+Rp {formatRupiah(estMonthlyInterest)}</b>/bln
+                                        </p>
+                                    )
                                 )}
                             </div>
                         ) : (
@@ -366,16 +431,28 @@ export default function AccountSettingsModal({
                                 />
                                 Aktifkan aturan otomatis untuk <b>{accountName}</b>
                             </label>
-                            {active && isDueThisMonth && (
-                                <label className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer">
+                            {active && kind === "digital" && interestFrequency === "daily" ? (
+                                <label className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 cursor-pointer">
                                     <input
                                         type="checkbox"
                                         checked={applyThisMonth}
                                         onChange={(e) => setApplyThisMonth(e.target.checked)}
-                                        className="rounded border-amber-300 text-amber-600"
+                                        className="rounded border-emerald-300 text-emerald-600"
                                     />
-                                    <span>Tanggal {billingDay} sudah lewat bulan ini. Jalankan juga untuk bulan ini sekarang?</span>
+                                    <span>Kreditkan bunga 1 hari sekarang? (kalau tidak, mulai otomatis besok)</span>
                                 </label>
+                            ) : (
+                                active && isDueThisMonth && (
+                                    <label className="flex items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={applyThisMonth}
+                                            onChange={(e) => setApplyThisMonth(e.target.checked)}
+                                            className="rounded border-amber-300 text-amber-600"
+                                        />
+                                        <span>Tanggal {billingDay} sudah lewat bulan ini. Jalankan juga untuk bulan ini sekarang?</span>
+                                    </label>
+                                )
                             )}
                         </div>
 
@@ -431,7 +508,9 @@ export default function AccountSettingsModal({
                                                 {s.kind === "digital" && s.interestRate > 0 && s.adminFee > 0 ? " • " : ""}
                                                 {s.adminFee > 0 ? `Admin -Rp ${formatRupiah(s.adminFee)}` : ""}
                                                 {s.interestRate === 0 && s.adminFee === 0 ? "Tidak ada bunga / admin" : ""}
-                                                {` • Tiap tgl ${s.billingDay}`}
+                                                {s.kind === "digital" && s.interestRate > 0 && s.interestFrequency === "daily"
+                                                    ? ` • Cair tiap hari${s.adminFee > 0 ? ` • Admin tgl ${s.billingDay}` : ""}`
+                                                    : ` • Tiap tgl ${s.billingDay}`}
                                             </p>
                                         </button>
                                         <button

@@ -7,6 +7,7 @@ export interface AccountPreset {
     taxRate: number; // %
     adminFee: number; // Rp / bulan
     billingDay: number; // 1..31
+    interestFrequency?: "daily" | "monthly";
     note: string;
 }
 
@@ -23,7 +24,8 @@ export const ACCOUNT_PRESETS: AccountPreset[] = [
         taxRate: 20,
         adminFee: 0,
         billingDay: 1,
-        note: "Kisaran 3.5–3.75% p.a. (aslinya cair harian; di sini dirapel tiap bulan)",
+        interestFrequency: "daily",
+        note: "Cair setiap hari! Kisaran 2.5–3.5% p.a. (sesuaikan rate akunmu)",
     },
     {
         accountName: "Jago",
@@ -77,7 +79,8 @@ export const ACCOUNT_PRESETS: AccountPreset[] = [
         taxRate: 20,
         adminFee: 0,
         billingDay: 1,
-        note: "Neo NOW kisaran 4–6% p.a. tergantung program",
+        interestFrequency: "daily",
+        note: "Neo NOW cair harian kisaran 4–5% p.a.",
     },
     {
         accountName: "Allo Bank",
@@ -169,6 +172,19 @@ export function getCurrentWibPeriod(): {
         day,
         daysInPrevMonth,
     };
+}
+
+export function toWibDateKey(d: Date): string {
+    const w = new Date(d.getTime() + 7 * 3600_000);
+    return `${w.getUTCFullYear()}-${String(w.getUTCMonth() + 1).padStart(2, "0")}-${String(w.getUTCDate()).padStart(2, "0")}`;
+}
+
+export function getWibDateKeyOffset(daysOffset: number): string {
+    return toWibDateKey(new Date(Date.now() + daysOffset * 86400_000));
+}
+
+export function getYesterdayWibKey(): string {
+    return getWibDateKeyOffset(-1);
 }
 
 export function calculateMonthlyAccountInterest(params: {

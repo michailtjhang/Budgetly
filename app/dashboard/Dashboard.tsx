@@ -1129,7 +1129,9 @@ export default function Dashboard() {
                                             {rule && (rule.interestRate > 0 || rule.adminFee > 0) && (
                                                 <p className={`text-[10px] mt-1 font-medium truncate ${rule.kind === "digital" && rule.interestRate > 0 ? "text-emerald-600" : "text-rose-500"}`}>
                                                     {rule.kind === "digital" && rule.interestRate > 0
-                                                        ? `+${rule.interestRate}% p.a. • tgl ${rule.billingDay}`
+                                                        ? rule.interestFrequency === "daily"
+                                                            ? `+${rule.interestRate}% p.a. • tiap hari`
+                                                            : `+${rule.interestRate}% p.a. • tgl ${rule.billingDay}`
                                                         : `Admin -Rp ${formatRupiah(rule.adminFee)} • tgl ${rule.billingDay}`}
                                                 </p>
                                             )}
@@ -1922,19 +1924,28 @@ export default function Dashboard() {
                 {/* Profile tab */}
                 <div className={`max-w-xl w-full mx-auto space-y-3 ${isApp && tab === "profile" ? "" : "hidden"}`}>
                     <div className="overflow-hidden bg-white rounded-2xl border border-gray-100 shadow-sm">
-                        <div className="h-16 bg-gradient-to-r from-indigo-600 via-purple-600 to-violet-600" />
-                        <div className="p-4 -mt-7 flex items-end gap-3">
-                            <UserButton afterSignOutUrl="/" appearance={{ elements: { avatarBox: "w-14 h-14 border-4 border-white" } }} />
-                            <div className="min-w-0 pb-1">
-                                <p className="font-semibold text-gray-900 truncate">{user?.fullName || user?.username || "Pengguna"}</p>
-                                <p className="text-xs text-gray-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                        <div className="h-20 bg-gradient-to-r from-indigo-600 via-purple-600 to-violet-600" />
+                        <div className="px-4 pb-4">
+                            <div className="-mt-8 mb-2.5 w-16 h-16 rounded-full bg-white p-1 shadow-md flex items-center justify-center shrink-0">
+                                <UserButton
+                                    afterSignOutUrl="/"
+                                    appearance={{
+                                        elements: {
+                                            rootBox: "w-14 h-14",
+                                            userButtonTrigger: "w-14 h-14 rounded-full focus:shadow-none",
+                                            avatarBox: "w-14 h-14",
+                                        },
+                                    }}
+                                />
                             </div>
+                            <p className="font-bold text-gray-900 text-lg leading-tight truncate">{user?.fullName || user?.username || "Pengguna"}</p>
+                            <p className="text-sm text-gray-500 truncate">{user?.primaryEmailAddress?.emailAddress}</p>
+                            <p className="mt-3 text-xs text-indigo-600 bg-indigo-50 rounded-xl px-3 py-2">Ketuk avatar untuk kelola akun atau keluar.</p>
                         </div>
-                        <p className="px-4 pb-4 text-xs text-indigo-600">Ketuk avatar untuk kelola akun atau keluar.</p>
                     </div>
                     <button onClick={() => setShowAccountSettingsModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
                         <span className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center"><Settings2 className="w-5 h-5 text-indigo-600" /></span>
-                        <span className="flex-1"><span className="block font-medium text-gray-900">Bunga & Admin Akun</span><span className="block text-xs text-gray-500">Atur bunga bank digital & admin bank bulanan</span></span>
+                        <span className="flex-1"><span className="block font-medium text-gray-900">Bunga & Admin Akun</span><span className="block text-xs text-gray-500">Atur bunga harian/bulanan bank digital &amp; admin bank</span></span>
                         <ChevronDown className="w-4 h-4 text-gray-400 -rotate-90" />
                     </button>
                     <button onClick={() => setShowTelegramModal(true)} className="w-full bg-white rounded-2xl border border-gray-100 shadow-sm p-4 flex items-center gap-3 text-left">
