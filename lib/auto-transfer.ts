@@ -57,14 +57,21 @@ async function runScheduleAtomic(
 
     const fromAcc = schedule.fromAccount.trim();
     const toAcc = schedule.toAccount.trim();
+    const isDefaultInternalName = schedule.name === `${fromAcc} → ${toAcc}`;
+    const isDefaultExternalName =
+      schedule.name.toLowerCase() === `transfer ke ${toAcc.toLowerCase()}`;
 
     await tx.transaction.create({
       data: {
         userId: schedule.userId,
         description:
           transferType === "internal"
-            ? `Auto TF: ${schedule.name} (${fromAcc} → ${toAcc})`
-            : `Auto TF: ${schedule.name} (ke ${toAcc})`,
+            ? isDefaultInternalName
+              ? `Auto TF: ${fromAcc} → ${toAcc}`
+              : `Auto TF: ${schedule.name} (${fromAcc} → ${toAcc})`
+            : isDefaultExternalName
+              ? `Auto TF: Transfer ke ${toAcc}`
+              : `Auto TF: ${schedule.name} (ke ${toAcc})`,
         amount: schedule.amount,
         type: "expense",
         account: fromAcc,
@@ -77,7 +84,9 @@ async function runScheduleAtomic(
       await tx.transaction.create({
         data: {
           userId: schedule.userId,
-          description: `Auto TF Masuk: ${schedule.name} (dari ${fromAcc})`,
+          description: isDefaultInternalName
+            ? `Auto TF Masuk: ${fromAcc} → ${toAcc}`
+            : `Auto TF Masuk: ${schedule.name} (dari ${fromAcc})`,
           amount: schedule.amount,
           type: "income",
           account: toAcc,

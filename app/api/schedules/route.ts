@@ -10,7 +10,7 @@ import {
 import { notifyWhatsappAutoTransferExecuted } from "@/lib/fonnte";
 
 const createSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().optional().default(""),
   fromAccount: z.string().min(1),
   toAccount: z.string().min(1),
   amount: z.number().positive(),
@@ -24,7 +24,7 @@ const createSchema = z.object({
 const patchSchema = z.object({
   id: z.number().int().positive(),
   runNow: z.boolean().optional(),
-  name: z.string().min(1).optional(),
+  name: z.string().optional(),
   fromAccount: z.string().min(1).optional(),
   toAccount: z.string().min(1).optional(),
   amount: z.number().positive().optional(),
@@ -33,6 +33,18 @@ const patchSchema = z.object({
   category: z.string().optional(),
   active: z.boolean().optional(),
 });
+
+function resolveScheduleName(
+  rawName: string | undefined,
+  transferType: string,
+  fromAccount: string,
+  toAccount: string
+): string {
+  if (transferType === "internal") {
+    return `${fromAccount} → ${toAccount}`;
+  }
+  return (rawName ?? "").trim();
+}
 
 export async function GET() {
   const user = await currentUser();
@@ -69,6 +81,13 @@ export async function POST(req: Request) {
       );
     }
 
+    if (data.transferType === "external" && !data.name?.trim()) {
+      return NextResponse.json(
+        { error: "Nama wajib diisi untuk Transfer Keluar." },
+        { status: 400 }
+      );
+    }
+
     const defaultCategory =
       data.transferType === "internal" ? "Top Up & Tabungan" : "Tagihan";
     const category = data.category?.trim() || defaultCategory;
@@ -79,10 +98,17 @@ export async function POST(req: Request) {
     const shouldSkipThisMonth =
       data.active && day >= effectiveDay && data.runThisMonth !== true;
 
+    const resolvedName = resolveScheduleName(
+      data.transferType === "internal" ? "" : data.name,
+      data.transferType,
+      fromAccount,
+      toAccount
+    );
+
     const created = await db.schedule.create({
       data: {
         userId: user.id,
-        name: data.name.trim(),
+        name: resolvedName,
         fromAccount,
         toAccount,
         amount: data.amount,
@@ -147,10 +173,31 @@ export async function PATCH(req: Request) {
       );
     }
 
+    let nextName: string | undefined;
+    if (nextType === "internal") {
+      nextName = resolveScheduleName("", "internal", nextFrom, nextTo);
+    } else {
+      const effectiveExternalName =
+        data.name !== undefined
+          ? data.name.trim()
+          : existing.transferType === "internal"
+            ? ""
+            : existing.name.trim();
+      if (!effectiveExternalName) {
+        return NextResponse.json(
+          { error: "Nama wajib diisi untuk Transfer Keluar." },
+          { status: 400 }
+        );
+      }
+      if (data.name !== undefined || existing.transferType === "internal") {
+        nextName = resolveScheduleName(effectiveExternalName, "external", nextFrom, nextTo);
+      }
+    }
+
     const updated = await db.schedule.update({
       where: { id: data.id },
       data: {
-        ...(data.name !== undefined ? { name: data.name.trim() } : {}),
+        ...(nextName !== undefined ? { name: nextName } : {}),
         ...(data.fromAccount !== undefined ? { fromAccount: nextFrom } : {}),
         ...(data.toAccount !== undefined ? { toAccount: nextTo } : {}),
         ...(data.amount !== undefined ? { amount: data.amount } : {}),

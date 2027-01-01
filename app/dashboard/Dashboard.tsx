@@ -501,21 +501,30 @@ export default function Dashboard() {
     };
 
     const startEditSchedule = (s: Schedule) => {
+        const isExternal = s.transferType === "external";
         setEditingSchId(s.id);
-        setSchName(s.name);
+        setSchName(
+            isExternal
+                ? (s.name === `Transfer ke ${s.toAccount}` ? "" : s.name)
+                : ""
+        );
         setSchFrom(s.fromAccount);
         setSchTo(s.toAccount);
         setSchAmount(s.amount);
         setSchDay(s.dayOfMonth);
-        setSchType(s.transferType === "external" ? "external" : "internal");
-        setSchCategory(s.category || (s.transferType === "external" ? "Tagihan" : "Top Up & Tabungan"));
+        setSchType(isExternal ? "external" : "internal");
+        setSchCategory(s.category || (isExternal ? "Tagihan" : "Top Up & Tabungan"));
         setSchRunThisMonth(false);
         setSchFeedback(null);
     };
 
     const saveSchedule = async () => {
-        if (!schName.trim() || !schAmount || Number(schAmount) <= 0 || !schTo.trim()) {
-            setSchFeedback("Lengkapi nama, akun/tujuan, dan nominal transfer.");
+        if (!schAmount || Number(schAmount) <= 0 || !schTo.trim()) {
+            setSchFeedback("Lengkapi akun/tujuan dan nominal transfer.");
+            return;
+        }
+        if (schType === "external" && !schName.trim()) {
+            setSchFeedback("Nama wajib diisi untuk Transfer Keluar.");
             return;
         }
         if (schType === "internal" && schFrom.trim() === schTo.trim()) {
@@ -526,7 +535,7 @@ export default function Dashboard() {
         setSchFeedback(null);
         try {
             const payload = {
-                name: schName.trim(),
+                name: schType === "external" ? schName.trim() : "",
                 fromAccount: schFrom.trim(),
                 toAccount: schTo.trim(),
                 amount: Number(schAmount),
@@ -1654,12 +1663,20 @@ export default function Dashboard() {
                         </div>
 
                         <div className="grid grid-cols-2 gap-2 mb-3">
-                            <input
-                                value={schName}
-                                onChange={(e) => setSchName(e.target.value)}
-                                placeholder={schType === "internal" ? "Nama (cth: Nabung rutin ke Bibit)" : "Nama (cth: Kirim ortu / Bayar kost)"}
-                                className="col-span-2 px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
-                            />
+                            {schType === "external" && (
+                                <div className="col-span-2">
+                                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">
+                                        Nama / Catatan *
+                                    </label>
+                                    <input
+                                        value={schName}
+                                        onChange={(e) => setSchName(e.target.value)}
+                                        placeholder="Wajib diisi (cth: Kirim ortu / Bayar kost)"
+                                        required
+                                        className="w-full px-3 py-2 rounded-xl border border-gray-200 focus:outline-none focus:border-indigo-400 text-sm"
+                                    />
+                                </div>
+                            )}
                             <div>
                                 <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-1">Dari Akun</label>
                                 <select value={schFrom} onChange={(e) => setSchFrom(e.target.value)} className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm bg-white">
@@ -1768,8 +1785,17 @@ export default function Dashboard() {
                                                         )}
                                                     </div>
                                                     <p className="text-xs text-gray-500">
-                                                        Setiap tgl {schedule.dayOfMonth}: <span className="font-medium text-gray-700">{schedule.fromAccount} → {schedule.toAccount}</span> •{" "}
-                                                        <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
+                                                        {schedule.name === `${schedule.fromAccount} → ${schedule.toAccount}` ? (
+                                                            <>
+                                                                Setiap tgl {schedule.dayOfMonth} •{" "}
+                                                                <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                Setiap tgl {schedule.dayOfMonth}: <span className="font-medium text-gray-700">{schedule.fromAccount} → {schedule.toAccount}</span> •{" "}
+                                                                <span className="font-semibold text-gray-800">Rp {formatRupiah(schedule.amount)}</span>
+                                                            </>
+                                                        )}
                                                     </p>
                                                 </div>
                                                 <div className="flex items-center gap-1 shrink-0">
